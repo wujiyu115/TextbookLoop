@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # 获取平台上的资源目录树，并提供按分类路径筛选与计数的辅助函数
-# 本模块不依赖 tkinter，桌面版与 Web 版共用
+# 本模块不依赖界面层，可由 HTTP API 直接复用
 
 from collections.abc import Iterator
 

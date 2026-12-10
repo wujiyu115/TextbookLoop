@@ -1,5 +1,8 @@
 # Python bytecode/cache
 __pycache__/
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
 *.py[cod]
 *$py.class
 

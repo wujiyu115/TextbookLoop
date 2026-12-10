@@ -6,7 +6,7 @@ from requests import ReadTimeout, Response
 from requests.adapters import BaseAdapter
 
 from src.tchmaterial_parser import api, network
-from src.tchmaterial_parser.ui import download_panel
+from src.tchmaterial_parser.web import jobs
 
 
 class MetadataAdapter(BaseAdapter):
@@ -58,15 +58,3 @@ class RequestTimeoutTest(unittest.TestCase):
     def test_explicit_timeout_is_preserved(self):
         self.session.get("https://example.com/details.json", timeout=(1, 2))
         self.assertEqual(self.adapter.calls[0][1], (1, 2))
-
-    def test_timeout_does_not_block_remaining_urls_or_completion_callback(self):
-        bad = "https://basic.smartedu.cn/tchMaterial/detail?contentId=bad"
-        good = "https://basic.smartedu.cn/tchMaterial/detail?contentId=good"
-        completed = Mock()
-        with patch.object(api, "session", self.session), patch.object(api, "print_error"), patch.object(download_panel, "progress_label", Mock(), create=True), patch.object(download_panel, "download_states", []), patch.object(download_panel, "thread_it", lambda fn: fn()), patch.object(download_panel, "ui_call", lambda fn, *args, **kwargs: fn(*args, **kwargs)):
-            download_panel.parse_urls_in_background([bad, good], False, completed)
-
-        completed.assert_called_once()
-        resources, failed = completed.call_args.args
-        self.assertEqual([resource.url for resource in resources], ["https://example.com/book.pdf"])
-        self.assertEqual(failed, {bad})

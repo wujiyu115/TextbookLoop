@@ -170,7 +170,7 @@ class TestJobManager:
             state["downloaded_size"] = 17
             state["total_size"] = 17
 
-        monkeypatch.setattr(jobs.panel, "download_file", fake_download)
+        monkeypatch.setattr(jobs.downloader, "download_file", fake_download)
         resource = ResourceInfo("语文八年级上册", "https://example.com/a.pdf", "pdf", [], relative_dir=("初中", "语文"))
 
         created = isolated_manager.start_batch([resource], True)
@@ -198,7 +198,7 @@ class TestJobManager:
         def failing_download(url, save_path, chapters, state):
             state["failed_reason"] = "服务器返回 HTTP 状态码 403"
 
-        monkeypatch.setattr(jobs.panel, "download_file", failing_download)
+        monkeypatch.setattr(jobs.downloader, "download_file", failing_download)
         resource = ResourceInfo("书", "https://example.com/a.pdf", "pdf", [])
 
         record = isolated_manager.start_batch([resource], True)[0]
@@ -216,7 +216,7 @@ class TestJobManager:
         from src.tchmaterial_parser.api import ResourceInfo
 
         called = []
-        monkeypatch.setattr(jobs.panel, "download_file", lambda *args: called.append(args))
+        monkeypatch.setattr(jobs.downloader, "download_file", lambda *args: called.append(args))
         (data_dir / "downloads" / "书.pdf").write_bytes(b"existing")
         resource = ResourceInfo("书", "https://example.com/a.pdf", "pdf", [])
 
@@ -238,7 +238,7 @@ class TestJobManager:
             if state["cancel"].is_set():
                 state["stopped"] = True
 
-        monkeypatch.setattr(jobs.panel, "download_file", slow_download)
+        monkeypatch.setattr(jobs.downloader, "download_file", slow_download)
         resource = ResourceInfo("书", "https://example.com/a.pdf", "pdf", [])
         record = isolated_manager.start_batch([resource], True)[0]
 
@@ -254,7 +254,7 @@ class TestJobManager:
     def test_save_paths_are_unique_and_classified(self, data_dir, isolated_manager, monkeypatch) -> None:
         from src.tchmaterial_parser.api import ResourceInfo
 
-        monkeypatch.setattr(jobs.panel, "download_file", lambda *args: None)
+        monkeypatch.setattr(jobs.downloader, "download_file", lambda *args: None)
         resources = [
             ResourceInfo("同名教材", "https://example.com/a.pdf", "pdf", [], edition="人教版", relative_dir=("初中", "语文")),
             ResourceInfo("同名教材", "https://example.com/b.pdf", "pdf", [], edition="北师大版", relative_dir=("初中", "语文")),

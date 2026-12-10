@@ -1,7 +1,7 @@
 services:
-  tchmaterial:
-    image: ghcr.io/wujiyu115/tchmaterial-parser-web:latest
-    container_name: tchmaterial-parser
+  textbookloop:
+    image: ghcr.io/wujiyu115/textbookloop:latest
+    container_name: TextbookLoop
     restart: unless-stopped
     ports:
       - "6109:8080"
@@ -15,7 +15,7 @@ services:
       # 教材文件、下载记录与登录凭据都在这里，删除容器不会丢失
       - /mnt/user/appdata/tchMaterial-parser:/data
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=4)"]
       interval: 30s
       timeout: 5s
       retries: 3

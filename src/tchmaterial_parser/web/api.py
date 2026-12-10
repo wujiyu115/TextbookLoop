@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Web 版的 HTTP 接口：资源目录、解析、下载任务、教材库与设置
+# Docker 版 HTTP 接口：资源目录、解析、下载任务、教材库与设置
 #
 # 设计要点：
 # - 教材文件与下载记录都在挂载目录中，容器重建后依然存在；
@@ -15,10 +15,9 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from .. import __version__, config
+from .. import __version__, config, downloader
 from ..auth import TokenInputError, format_token_json
 from ..catalog import ResourceHelper, build_resource_url, count_resource_items, filter_resource_items
-from ..ui import download_panel as panel
 from . import jobs, store
 from .paths import data_dir, downloads_dir, ensure_dirs, settings_file
 
@@ -142,7 +141,7 @@ def parse_links(payload: ParseRequest) -> dict:
         "resources": [
             {
                 "title": resource.title,
-                "url": panel.redact_access_token(resource.url),
+                "url": downloader.redact_access_token(resource.url),
                 "file_format": resource.file_format,
                 "edition": resource.edition,
                 "relative_dir": list(resource.relative_dir),
@@ -392,7 +391,7 @@ def update_settings(payload: SettingsRequest) -> dict:
 
 @router.post("/token")
 def set_token(payload: TokenRequest) -> dict:
-    """保存或清除登录凭据（与桌面版共用同一份配置文件）。"""
+    """保存或清除登录凭据。"""
     try:
         message = config.set_access_token(payload.token)
     except TokenInputError as error:

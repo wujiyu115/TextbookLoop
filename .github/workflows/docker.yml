@@ -10,13 +10,18 @@ on:
   pull_request:
     paths:
       - "Dockerfile"
+      - "docker/**"
+      - "docker-compose.yml"
       - "requirements-web.txt"
+      - "pyproject.toml"
+      - "src/**"
+      - "frontend/**"
       - ".github/workflows/docker.yml"
   workflow_dispatch:
 
 env:
   # 仓库名含大写字母，而 GHCR 要求全小写，因此镜像名单独指定
-  IMAGE: ghcr.io/wujiyu115/tchmaterial-parser-web
+  IMAGE: ghcr.io/wujiyu115/textbookloop
 
 jobs:
   build:
@@ -48,15 +53,15 @@ jobs:
         with:
           context: .
           load: true
-          tags: tchmaterial-web:test
+          tags: textbookloop:test
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Smoke test
         run: |
           set -euo pipefail
-          docker run -d --name tchmaterial-test -p 18080:8080 tchmaterial-web:test
-          trap 'docker logs tchmaterial-test; docker rm -f tchmaterial-test' EXIT
+          docker run -d --name textbookloop-test -p 18080:8080 textbookloop:test
+          trap 'docker logs textbookloop-test; docker rm -f textbookloop-test' EXIT
 
           # 等待服务就绪，最多 60 秒
           for i in $(seq 1 30); do
@@ -68,15 +73,18 @@ jobs:
 
           curl -fsS http://127.0.0.1:18080/api/health | grep -q '"ok":true'
           curl -fsS http://127.0.0.1:18080/api/stats | grep -q '"library_count"'
-          # 前端页面与静态资源必须可用（验证 package-data 与 COPY 是否正确）
-          curl -fsS http://127.0.0.1:18080/ | grep -q '国家中小学智慧教育平台'
-          curl -fsS http://127.0.0.1:18080/static/app.js > /dev/null
+          # React SPA 与 Vite 构建产物必须可用
+          curl -fsS http://127.0.0.1:18080/ | grep -q '<title>TextbookLoop</title>'
+          asset=$(curl -fsS http://127.0.0.1:18080/ | grep -o '/assets/index-[^" ]*\.js' | head -1)
+          test -n "$asset"
+          curl -fsS "http://127.0.0.1:18080${asset}" > /dev/null
+          curl -fsS http://127.0.0.1:18080/library | grep -q '<title>TextbookLoop</title>'
           # 教材目录能从平台拉取（网络不通时仅告警，不阻断发布）
           curl -fsS 'http://127.0.0.1:18080/api/catalog/children?path=' > /dev/null \
             || echo "::warning::catalog 拉取失败，可能是平台网络受限"
 
           # 验证数据目录写入（挂载点行为）
-          docker exec tchmaterial-test sh -c 'test -d /data/downloads'
+          docker exec textbookloop-test sh -c 'test -d /data/downloads'
           echo "smoke test passed"
 
       - name: Build and push multi-arch
@@ -86,6 +94,7 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.sha }}

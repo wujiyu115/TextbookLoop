@@ -1,0 +1,16 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { BookOpen, Download, Eye, Search, Trash2 } from "lucide-react"
+import { useState } from "react"
+import { toast } from "sonner"
+import { api, fileUrl, thumbnailUrl } from "@/api"
+import { Button, Card, CardContent, Input } from "@/components/ui"
+import { formatBytes, formatDate } from "@/lib/utils"
+
+export default function LibraryPage(){
+ const [search,setSearch]=useState(""); const qc=useQueryClient()
+ const query=useQuery({queryKey:["library",search],queryFn:()=>api.library(search)})
+ const remove=useMutation({mutationFn:api.deleteFile,onSuccess:()=>{toast.success("教材已删除");qc.invalidateQueries({queryKey:["library"]})},onError:(e:Error)=>toast.error(e.message)})
+ return <div className="space-y-6"><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end"><div><h1 className="text-2xl font-bold">教材库</h1><p className="text-sm text-muted-foreground">管理和预览已下载的电子教材</p></div><div className="relative w-full sm:w-72"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground"/><Input className="pl-9" placeholder="搜索教材…" value={search} onChange={e=>setSearch(e.target.value)}/></div></div>
+ <div className="grid grid-cols-2 gap-3 lg:grid-cols-4"><Card><CardContent className="p-4"><div className="text-2xl font-bold">{query.data?.count??"-"}</div><div className="text-sm text-muted-foreground">教材文件</div></CardContent></Card><Card><CardContent className="p-4"><div className="text-2xl font-bold">{formatBytes(query.data?.total_size)}</div><div className="text-sm text-muted-foreground">占用空间</div></CardContent></Card></div>
+ {query.isLoading?<div className="py-20 text-center text-muted-foreground">正在加载教材库…</div>:!query.data?.items.length?<div className="flex flex-col items-center gap-3 py-20 text-muted-foreground"><BookOpen className="h-12 w-12"/><p>{search?"没有匹配的教材":"教材库还是空的，请先去浏览资源"}</p></div>:<div className="book-grid">{query.data.items.map(item=><Card key={item.file} className="group overflow-hidden transition hover:-translate-y-0.5 hover:shadow-md"><div className="book-cover relative flex items-center justify-center overflow-hidden">{item.file_format==="pdf"?<img src={thumbnailUrl(item.file)} className="h-full w-full object-cover" loading="lazy" onError={e=>e.currentTarget.style.display="none"}/>:<BookOpen className="h-12 w-12 text-muted-foreground"/>}<span className="absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-xs uppercase text-white">{item.file_format}</span></div><CardContent className="space-y-3 p-4"><div><h2 className="line-clamp-2 font-semibold" title={item.title}>{item.title}</h2><p className="mt-1 text-xs text-muted-foreground">{formatBytes(item.size)} · {formatDate(item.modified_at)}</p></div><div className="flex gap-1"><Button asChild size="sm"><a href={fileUrl(item.file)} download><Download className="h-4 w-4"/>下载</a></Button>{item.file_format==="pdf"&&<Button asChild variant="outline" size="icon"><a href={fileUrl(item.file,true)} target="_blank"><Eye className="h-4 w-4"/></a></Button>}<Button variant="ghost" size="icon" onClick={()=>confirm(`确定删除「${item.title}」？`)&&remove.mutate(item.file)}><Trash2 className="h-4 w-4 text-destructive"/></Button></div></CardContent></Card>)}</div>}</div>
+}

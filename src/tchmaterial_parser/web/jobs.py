@@ -1,9 +1,8 @@
 # -*- coding: utf-8 -*-
 # 下载任务调度：解析链接、排队下载、上报进度，并把结果写入下载记录
 #
-# 这里不重新实现传输逻辑，而是直接复用桌面版的 download_file / request_download /
-# allocate_download_paths，保证 Web 版与桌面版在鉴权签名、镜像切换、400 重试、
-# PDF 书签等行为上完全一致。
+# 这里复用独立的 Docker/Web 下载引擎，统一处理鉴权签名、镜像切换、
+# 400 退避重试、临时文件和 PDF 书签。
 
 from __future__ import annotations
 
@@ -12,18 +11,18 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from .. import downloader
 from ..api import ResourceInfo, parse
-from ..ui import download_panel as panel
 from . import store
 from .paths import downloads_dir, ensure_dirs
 
-MAX_WORKERS = 3 # 与桌面版一致：私有 CDN 并发过高会返回 400
+MAX_WORKERS = 3 # 私有 CDN 并发过高会返回 400
 
 class JobManager:
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self._executor = ThreadPoolExecutor(max_workers=MAX_WORKERS, thread_name_prefix="web-download")
-        self._states: dict[str, dict] = {}   # record id -> download_panel 状态字典
+        self._states: dict[str, dict] = {}   # record id -> 下载引擎状态字典
         self._records: dict[str, dict] = {}  # record id -> 记录
 
     # ---- 生命周期 ----
@@ -55,11 +54,11 @@ class JobManager:
             try:
                 parsed = parse(url, bookmarks)
             except Exception: # 单条失败不影响其余链接
-                store_url = panel.redact_access_token(url)
+                store_url = downloader.redact_access_token(url)
                 failed.append(store_url)
                 continue
             if not parsed:
-                failed.append(panel.redact_access_token(url))
+                failed.append(downloader.redact_access_token(url))
                 continue
             for resource in parsed:
                 if resource.url in seen:
@@ -74,7 +73,7 @@ class JobManager:
         """为一批资源分配保存路径并开始下载，返回新建的记录。"""
         ensure_dirs()
         directory = downloads_dir()
-        targets = list(zip(resources, panel.allocate_download_paths(resources, str(directory))))
+        targets = list(zip(resources, downloader.allocate_download_paths(resources, str(directory))))
         created: list[dict] = []
         for resource, save_path in targets:
             record = self._register(resource, Path(save_path), bookmarks)
@@ -128,11 +127,11 @@ class JobManager:
         return record
 
     def _run(self, record: dict, state: dict) -> None:
-        """在线程池中执行，复用桌面版的 download_file。"""
+        """在线程池中执行下载引擎。"""
         record["status"] = "downloading"
         store.upsert_record(record)
         try:
-            panel.download_file(
+            downloader.download_file(
                 state["download_url"],
                 state["save_path"],
                 state["chapters"],
@@ -140,8 +139,8 @@ class JobManager:
             )
         except BaseException as error: # download_file 内部已兜底，这里防止线程静默退出
             state["finished"] = True
-            state["failed_reason"] = panel.redact_access_token(str(error))
-            state["error_details"] = panel.redact_access_token(traceback.format_exc().rstrip())
+            state["failed_reason"] = downloader.redact_access_token(str(error))
+            state["error_details"] = downloader.redact_access_token(traceback.format_exc().rstrip())
         finally:
             self._finalize(record, state)
 
@@ -162,7 +161,7 @@ class JobManager:
             path = Path(state["save_path"])
             record.update(
                 status=status,
-                error=panel.redact_access_token(state["failed_reason"]) if state.get("failed_reason") else None,
+                error=downloader.redact_access_token(state["failed_reason"]) if state.get("failed_reason") else None,
                 finished_at=time.time(),
             )
             if status in ("completed", "skipped"):
@@ -199,7 +198,7 @@ class JobManager:
                 total_size=total,
                 speed=state.get("speed", 0),
                 progress=round(progress, 1),
-                error=panel.redact_access_token(state["failed_reason"]) if state.get("failed_reason") else record.get("error"),
+                error=downloader.redact_access_token(state["failed_reason"]) if state.get("failed_reason") else record.get("error"),
                 finished=state["finished"],
             )
             return record

@@ -24,7 +24,11 @@ def client(tmp_path, monkeypatch):
     from src.tchmaterial_parser.web import api as api_module
     monkeypatch.setattr(api_module, "jobs", jobs)
 
-    with TestClient(create_app()) as test_client:
+    frontend = tmp_path / "frontend"
+    (frontend / "assets").mkdir(parents=True)
+    (frontend / "index.html").write_text('<div id="root">TextbookLoop</div>')
+    (frontend / "assets" / "index-test.js").write_text("console.log('ok')")
+    with TestClient(create_app(frontend)) as test_client:
         yield test_client
     manager.shutdown()
 
@@ -47,11 +51,11 @@ class TestMeta:
     def test_index_serves_frontend(self, client) -> None:
         response = client.get("/")
         assert response.status_code == 200
-        assert "国家中小学智慧教育平台" in response.text
+        assert "TextbookLoop" in response.text
 
-    def test_static_assets(self, client) -> None:
-        assert client.get("/static/app.css").status_code == 200
-        assert client.get("/static/app.js").status_code == 200
+    def test_spa_route_and_assets(self, client) -> None:
+        assert "TextbookLoop" in client.get("/library").text
+        assert client.get("/assets/index-test.js").status_code == 200
 
     def test_settings_never_exposes_credentials(self, client, monkeypatch) -> None:
         monkeypatch.setattr(config, "access_token", "super-secret-token-value")
@@ -151,7 +155,7 @@ class TestDownloadValidation:
             Path(save_path).write_bytes(b"%PDF-1.4")
             state["downloaded_size"] = state["total_size"] = 8
 
-        monkeypatch.setattr(jobs.panel, "download_file", fake_download)
+        monkeypatch.setattr(jobs.downloader, "download_file", fake_download)
 
         response = client.post("/api/downloads", json={"urls": ["https://example.com/page"]})
         assert response.status_code == 200

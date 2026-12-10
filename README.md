@@ -1,336 +1,129 @@
 <div align="center">
 
-<img src="./assets/logo.png" alt="tchMaterial-parser Logo" width="128" />
+<img src="./assets/logo.svg" alt="TextbookLoop Logo" width="112" />
 
-# tchMaterial-parser
+# TextbookLoop
 
-**[国家中小学智慧教育平台](https://basic.smartedu.cn/) [电子课本](https://basic.smartedu.cn/tchMaterial/)下载工具**
+从教材到练习与复习的自托管学习工作台 · Docker 版
 
-一键解析并批量下载电子课本文件，自动命名、自动添加书签，开箱即用。
-
-<br />
-
-[![GitHub Release](https://img.shields.io/github/v/release/happycola233/tchMaterial-parser?style=flat-square&color=4c8bf5&logo=github)](../../releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/happycola233/tchMaterial-parser/total?style=flat-square&color=4c8bf5&label=downloads)](../../releases)
-[![Stars](https://img.shields.io/github/stars/happycola233/tchMaterial-parser?style=flat-square&color=f5a623)](../../stargazers)
-[![Python Version](https://img.shields.io/badge/Python-3.10+-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey?style=flat-square)](../../releases)
-[![License](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
-
-[![Trendshift](https://trendshift.io/api/badge/repositories/13774)](https://trendshift.io/repositories/13774)
-
-感谢每一位使用者与贡献者，本项目于 2025 年 5 月登上 **GitHub Trending 总榜第 3 名**（单日新增约 400 Stars），并获得 [**Trendshift Python 日榜第 3 名**](https://trendshift.io/repositories/13774) 🎉
-
-[📥 下载安装](#-下载与安装方法) · [🛠️ 使用方法](#️-使用方法) · [❓ 常见问题](#-常见问题) · [🐛 反馈问题](../../issues)
+[![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)](https://github.com/wujiyu115/TextbookLoop/pkgs/container/textbookloop)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![License](https://img.shields.io/github/license/happycola233/tchMaterial-parser)](./LICENSE)
 
 </div>
 
----
+## ✨ 功能
 
-<div align="center">
+- 按学段、学科、版本逐层浏览电子课本与自主学习课件
+- 搜索、批量解析和下载 PDF、音频等资源
+- 下载队列、实时进度、失败原因和历史记录
+- PDF 章节书签、教材封面预览与浏览器内查看
+- 从教材提取知识点，生成课件、图解和练习
+- 记录错题，按知识点安排复习
+- Access Token 本地持久化，支持私有资源鉴权
+- 采用与本机 StreamCap 当前版本一致的 React + TypeScript + Vite + Tailwind + Radix/shadcn 技术栈
+- 复用 StreamCap 的桌面侧栏、移动底栏、卡片、明暗主题和响应式布局模式
+- 自动适配浅色/深色模式，支持桌面与移动浏览器
 
-<img src="./docs/images/main.png" alt="浅色模式下的工具截图" width="48%" />
-<img src="./docs/images/main_dark.png" alt="深色模式下的工具截图" width="48%" />
+> 本仓库只提供 Docker 部署方式，不再提供 Windows、macOS、Linux 桌面程序或 PyInstaller 构建产物。
 
-<sub>☀️ 浅色模式（左） &nbsp;·&nbsp; 🌙 深色模式（右）</sub>
+## 🐳 快速开始
 
-</div>
+### Docker Compose
 
-## 📖 目录
-
-- [✨ 工具特点](#-工具特点)
-- [📥 下载与安装方法](#-下载与安装方法)
-- [🛠️ 使用方法](#️-使用方法)
-- [🌐 Web 版与 Docker 部署](#-web-版与-docker-部署)
-- [❓ 常见问题](#-常见问题)
-- [⭐ Star History](#-star-history)
-- [🤝 参与贡献](#-参与贡献)
-- [⚖️ 免责声明](#️-免责声明)
-- [📜 许可证](#-许可证)
-- [💌 友情链接](#-友情链接)
-
-## ✨ 工具特点
-
-- 📚 **智能下载资源**：一次输入多个电子课本预览页面网址，即可**批量下载**文件，下载过程中会**自动跳过**已下载完成的文件，用户也可**随时停止下载**。
-- 📥 **下载管理**：逐项查看下载进度、大小与速度，筛选和搜索任务，集中查看错误详情，停止或重新下载选中的任务。
-- 📂 **自动命名文件**：工具会自动使用电子课本的名称作为默认文件名，方便管理下载的课本文件。
-- 🔖 **自动添加书签**：若开启 “添加 PDF 书签”，则会在下载完成后为电子课本添加书签，在查看 PDF 时可更方便地跳转到指定位置。
-- 🔑 **支持 Access Token**：支持用户[手动输入 Access Token](#2--设置-access-token可选) 并自动保存，下次启动可自动加载。
-- 🔎 **资源快速搜索**：可按资源名称或 “学段、学科、年级” 等分类组合搜索，结果会自动展开；长名称支持横向滚动，悬停时可查看完整信息和大尺寸封面。
-- 🖥️ **高 DPI 适配**：优化 UI 以适配高分辨率屏幕，避免界面模糊问题。
-- 🌗 **深色模式**：启动时自动跟随系统的浅色/深色模式，也可点击右上角的按钮手动切换，切换结果会被记住。
-- 💻 **跨平台支持**：支持 Windows、Linux、macOS 等操作系统（需要图形界面）。
-- 🌐 **Web 模式**：内置浏览器界面，可在 NAS 或服务器上长期运行，用浏览器浏览资源目录、批量下载，并直接查看已下载的教材（详见 [Web 版与 Docker 部署](#-web-版与-docker-部署)）。
-
-## 📥 下载与安装方法
-
-| 方式 | 适用平台 | 获取途径 |
-| :-- | :-- | :-- |
-| [🐙 **GitHub Releases**](#github-releases) | Windows 10（Server 2019）及以上 / Linux / macOS 10.15 及以上（x86_64、Arm64） | [前往 Releases 页面](../../releases) |
-| [📦 **WinGet**](#winget) | Windows 10 / 11 / Server 2025 | `winget install tchMaterial-parser` |
-| [🐧 **AUR**](#arch-用户软件仓库aur) | Arch Linux | `yay -S tchmaterial-parser` |
-| [🐍 **从源码运行**](#从源码运行) | 任意平台（需 Python 3.10+） | [见下文](#从源码运行) |
-| [🐳 **Docker / Web 版**](#-web-版与-docker-部署) | 任意支持 Docker 的平台（含 NAS） | `ghcr.io/wujiyu115/tchmaterial-parser-web` |
-
-### GitHub Releases
-
-本项目的 [GitHub Releases 页面](../../releases)会发布适用于 **Windows 10（Server 2019）及以上、Linux、macOS 10.15 及以上**的 **x86_64、Arm64** 架构的程序。
-
-下载完成之后不需要额外的安装步骤。Windows 和 Linux 可直接运行本程序。
-
-> [!WARNING]
-> 在 macOS 操作系统中，由于没有签名，系统会报告文件已被损坏，因此需要先运行 `xattr -cr /path/to/tchMaterial-parser.app` 来移除应用的 “隔离” 属性。为了保证 Access Token 的持久化，建议将应用移动到 `/Applications` 目录下再运行。
-
-> [!NOTE]
-> 如果您使用 Windows 7 或 8.1，您可以使用本项目的一个非官方分支 [tchMaterial-parser-for-Windows7](https://github.com/Minecraftgoose/tchMaterial-parser-for-Windows7)，这个分支使用 Python 3.8 语法。
-
-### WinGet
-
-在 **Windows 10、Windows 11 与 Windows Server 2025** 上，您可以直接在终端中输入以下命令来安装本程序：
-
-```batch
-winget install happycola233.tchMaterial-parser
-```
-
-感谢 [@PtJade-Ceramic](https://github.com/PtJade-Ceramic) 的建议（[#64](../../issues/64)）！
-
-### Arch 用户软件仓库（AUR）
-
-对于 **Arch Linux** 操作系统，本程序已发布至 [Arch 用户软件仓库](https://aur.archlinux.org/packages/tchmaterial-parser)，因此您可以在终端中输入以下命令来安装本程序：
-
-```sh
-yay -S tchmaterial-parser
-```
-
-感谢 [@iamzhz](https://github.com/iamzhz) 为本工具制作了发行包（[#26](../../issues/26)）！
-
-### 从源码运行
-
-若您想体验最新的改动，或是希望参与开发，可以直接从源码运行本工具，详见[贡献者指南](./CONTRIBUTING.md#本地开发)。
-
-## 🛠️ 使用方法
-
-### 1. ⌨️ 输入电子课本链接
-
-将电子课本的**预览页面网址**粘贴到工具文本框中，支持多个 URL（每行一个）。
-
-**示例网址**：
-
-```text
-https://basic.smartedu.cn/tchMaterial/detail?contentType=assets_document&contentId=XXXXXX&catalogType=tchMaterial&subCatalog=tchMaterial
-```
-
-### 2. 🔑 设置 Access Token（可选）
-
-> [!TIP]
-> 此操作**不是必要的**，当未设置 Access Token 时工具会使用其他方法下载资源，但这一方法**并不长期有效**，因此仍然建议您执行这一步操作。
-
-> [!WARNING]
-> 友情提示：
->
-> 1. **先登录账号，再粘贴代码！**
-> 2. 粘贴代码时，不要粘贴到 “过滤” 或 “筛选器” 上，而是 “>” 后面！
-> 3. 粘贴时如遇到警告，请先输入 “**允许粘贴**” 四个字，然后再次粘贴代码！
->
-> ![提示](./docs/images/get_token.png)
-
-1. **打开浏览器**，访问[国家中小学智慧教育平台](https://auth.smartedu.cn/uias/login)并**登录账号**。
-2. 按下 **F12** 或 **Ctrl+Shift+I**，或右键——检查（审查元素）打开**开发者工具**，选择**控制台（Console）**。
-3. 在控制台粘贴以下代码后回车（Enter）：
-
-   ```js
-   (function () {
-     const authKey = Object.keys(localStorage).find(
-       key => /^ND_UC_AUTH-[^&]+&[^&]+&token$/.test(key),
-     );
-     if (!authKey) {
-       console.error("未找到登录凭据，请确保已登录！");
-       return;
-     }
-     const tokenData = JSON.parse(localStorage.getItem(authKey));
-     const { access_token, mac_key, diff } = JSON.parse(tokenData.value);
-     const credentials = JSON.stringify({ access_token, mac_key, diff });
-     console.log(
-       "%c请复制下面整段 JSON 并粘贴到下载工具：",
-       "color: green; font-weight: bold",
-     );
-     console.log(credentials);
-   })();
-   ```
-
-4. 复制控制台输出的**整段 JSON**，然后在本工具中点击 “**设置 Token**” 按钮，粘贴并保存。
-
-> [!NOTE]
-> Access Token 可能会过期，若下载失败，请重新获取并设置新的 Token。
->
-> 登录后的 `localStorage` 里还有 `ND_UC_AUTH-…&sdk_cache`（账号资料缓存），里面没有 Token。请运行上面的脚本，不要从开发者工具的 Application 面板里随便复制一项。
-
-### 3. 🚀 开始下载
-
-点击 “**下载**” 按钮，工具将自动解析并下载电子课本文件。
-
-本工具支持**批量下载**，所有文件会自动按课本名称命名并保存在选定目录中。选定目录中已下载完成的同名课本会被**自动跳过**，因此重新下载整套课本时只会补齐缺失与上次失败的文件。
-
-下载过程中，可随时点击 “**停止下载**” 按钮来停止本次下载；已完成的文件会保留，未下载完的文件不会留下残缺内容。
-
-“**下载管理**” 会在开始下载时打开，也可从主界面底部随时进入。列表显示每个文件的排队、连接、下载、写入书签与完成状态；服务器未提供文件大小时，会显示已接收的数据量。关闭管理窗口后，下载仍会继续。
-
-遇到问题时，在 “**需处理**” 中选择任务即可查看和复制错误详情，不会弹出冗长的批量错误窗口。当前下载结束后，可选择失败或已停止的任务 “**重新下载**”，也可一键 “**重试失败项**”；解析失败的页面可单独 “**重新解析**”。重新下载从头开始。任务记录仅保留至退出程序，“清除已完成记录” 不会删除下载的文件。
-
-若您开启了 “**设置 PDF 书签**”，则本工具会在课本下载完成后自动为其添加书签，在查看 PDF 时可快速跳转到指定位置。
-
-<div align="center">
-
-![添加了书签的 PDF 文件](./docs/images/bookmark.png)
-
-</div>
-
-## 🌐 Web 版与 Docker 部署
-
-Web 版把桌面界面换成了浏览器页面，适合装在 NAS、小主机或服务器上长期运行：打开网页就能浏览平台资源目录、批量下载，并直接在“教材库”里查看已下载的教材。
-
-### 🐳 使用 Docker 运行
-
-```bash
-docker run -d \
-  --name tchmaterial-parser \
-  -p 8080:8080 \
-  -v /path/to/tchmaterial-data:/data \
-  --restart unless-stopped \
-  ghcr.io/wujiyu115/tchmaterial-parser-web:latest
-```
-
-启动后访问 `http://<主机地址>:8080` 即可。镜像同时提供 `linux/amd64` 与 `linux/arm64`。
-
-也可以用 `docker-compose.yml`（仓库内已附带）：
+编辑仓库内的 `docker-compose.yml`，把宿主机数据目录改成你的实际路径，然后运行：
 
 ```bash
 docker compose up -d
 ```
 
-### 📦 数据持久化
+默认访问地址为 `http://<主机地址>:6109`。
 
-所有可变数据都放在容器内的 `/data` 目录，只要把它挂载出来，**重建容器或升级镜像都不会丢失教材与记录**：
-
-| 路径 | 内容 |
-| :-- | :-- |
-| `/data/downloads/` | 已下载的教材，按“学段/学科/版本”自动分目录存放 |
-| `/data/records.json` | 下载记录（状态、大小、失败原因等） |
-| `/data/settings.json` | Web 界面设置（如是否添加 PDF 书签） |
-| `/data/thumbnails/` | 教材封面缓存（由 PDF 首页生成，可随时删除） |
-| `/data/data.json` | 登录凭据（仅在设置 Access Token 后生成） |
-
-### ⚙️ 环境变量
-
-| 变量 | 默认值 | 说明 |
-| :-- | :-- | :-- |
-| `PORT` | `8080` | 监听端口 |
-| `HOST` | `0.0.0.0` | 监听地址 |
-| `TCHMATERIAL_DATA_DIR` | `/data` | 数据目录 |
-| `PUID` / `PGID` | `0` / `0` | 运行用户 ID；设为 NAS 上的常用值（如 Unraid 的 `99` / `100`）可避免文件属主异常 |
-| `TZ` | `Asia/Shanghai` | 时区，影响日志与文件时间 |
-
-### 🐍 直接以 Web 模式运行
+### Docker CLI
 
 ```bash
-pip install -e ".[web]"
-python -m tchmaterial_parser.web --host 0.0.0.0 --port 8080
+docker run -d \
+  --name TextbookLoop \
+  -p 8080:8080 \
+  -e TZ=Asia/Shanghai \
+  -e PUID=1000 \
+  -e PGID=1000 \
+  -v /path/to/textbookloop-data:/data \
+  --restart unless-stopped \
+  ghcr.io/wujiyu115/textbookloop:latest
 ```
 
-不加参数时默认监听 `0.0.0.0:8080`，数据目录默认取当前用户配置目录，可用 `TCHMATERIAL_DATA_DIR` 指定。桌面版原有的启动方式不受影响。
+启动后访问 `http://<主机地址>:8080`。镜像提供 `linux/amd64` 与 `linux/arm64`。
 
-> Web 版与桌面版共用同一套下载引擎，因此 Access Token、镜像重试、PDF 书签等行为与桌面版一致。
+## 📦 数据目录
 
-## ❓ 常见问题
+容器内所有持久化数据都位于 `/data`：
 
-<details open>
-<summary><b>1. ⚠️ 为什么下载失败？</b></summary>
+```text
+/data/
+├── downloads/       # 已下载教材
+├── records.json     # 下载记录
+├── settings.json    # Web 设置
+├── thumbnails/      # PDF 封面缓存
+└── .config/tchMaterial-parser/data.json  # 登录凭据
+```
 
-<br />
+删除或更新容器前，请确保 `/data` 已挂载到宿主机。也可以把 `/data/downloads` 单独挂载到大容量磁盘。
 
-- 如果您没有设置 Access Token，可能是本工具使用的方法失效了，请[**设置 Access Token**](#2--设置-access-token可选)🔑。
-- 如果您设置了 Access Token，由于其具有时效性（一般为 7 天），因此极有可能是 **Access Token 过期了**，请重新获取新的 Access Token。
-- **确认网络连接是否正常**🌐，有时网络不稳定可能导致下载失败。
-- **确保输入的网址有效**🔗，部分旧资源可能已被移除。
+## ⚙️ 环境变量
 
-</details>
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `PORT` | `8080` | 容器内监听端口 |
+| `TZ` | `Asia/Shanghai` | 容器时区 |
+| `PUID` | `0` | 写入挂载目录时使用的用户 ID |
+| `PGID` | `0` | 写入挂载目录时使用的用户组 ID |
+| `TCHMATERIAL_DATA_DIR` | `/data` | 数据根目录，通常无需修改 |
 
-<details>
-<summary><b>2. 💾 Access Token 保存在哪里？</b></summary>
+如果宿主机挂载目录不允许容器写入，请把 `PUID`、`PGID` 设置为该目录属主的 UID/GID。
 
-<br />
+## 🔑 Access Token
 
-- **Windows**：Token 会存储在**注册表** `HKEY_CURRENT_USER\Software\tchMaterial-parser` 项中的 `AccessToken` 值。
-- **Linux**：Token 会存储在**文件** `~/.config/tchMaterial-parser/data.json` 中。
-- **macOS**：Token 会存储在**文件** `~/Library/Application Support/tchMaterial-parser/data.json` 中。
-- **其他操作系统**：目前暂不支持持久化，目前我们正在寻找通用的解决方案。
+公开教材通常无需登录。下载私有资源时，在网页「设置」中按引导获取并保存凭据 JSON。凭据只写入 `/data`，接口不会回显明文，也不会上传到项目服务器。
 
-</details>
+Access Token 通常有时效；出现 401、403 或持续的私有资源 400 错误时，请重新获取。
 
-<details>
-<summary><b>3. 🔐 Token 会不会泄露？</b></summary>
+## 🔒 网络安全
 
-<br />
+应用默认不提供账号密码登录。任何能访问映射端口的人都可以浏览和下载资源，因此：
 
-- 本工具**不会上传** Token，也不会存储在云端，仅用于本地请求授权。
-- **请勿在公开场合分享 Token**，以免您的账号被他人使用，造成严重后果。
+- 建议只在可信内网中运行；
+- 不要把端口直接暴露到公网；
+- 公网访问请使用带身份验证的反向代理，如 Authelia、Cloudflare Access 或 Nginx Basic Auth。
 
-</details>
+## 🛠️ 开发与验证
 
-<details>
-<summary><b>4. 🌐 Web 版需要设密码吗？</b></summary>
+日常运行只支持 Docker。开发者可分别启动 FastAPI 与 Vite：
 
-<br />
+```bash
+python -m pip install -e . pytest flake8
+python -m tchmaterial_parser.web --reload
 
-Web 版**默认不提供登录验证**，任何能访问该端口的人都能使用它下载教材。请仅在**可信的内网**中使用；若需暴露到公网，请自行在前面放一层带身份验证的反向代理（如 Nginx Basic Auth、Authelia、Cloudflare Access 等），不要直接对外开放端口。
+cd frontend
+npm install
+npm run dev
+```
 
-</details>
+提交前执行：
 
-## ⭐ Star History
+```bash
+python -m pytest
+python -m flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+cd frontend && npm run build
+docker build -t textbookloop .
+```
 
-<div align="center">
-<a href="https://www.star-history.com/?repos=happycola233%2FtchMaterial-parser&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=happycola233/tchMaterial-parser&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=happycola233/tchMaterial-parser&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=happycola233/tchMaterial-parser&type=date&legend=top-left" />
- </picture>
-</a>
-</div>
-
-## 🤝 参与贡献
-
-如果您发现 Bug 或有改进建议，欢迎提交 **[Issue](../../issues)** 或 **[Pull Request](../../pulls)**，让我们一起完善本工具！
-
-参与开发前，建议先阅读[贡献者指南](./CONTRIBUTING.md)，了解本地开发、测试检查、Pull Request 与合规边界说明。
-
-感谢所有为本项目做出贡献的朋友：
-
-<div align="center">
-<a href="https://github.com/happycola233/tchMaterial-parser/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=happycola233/tchMaterial-parser" alt="Contributors" />
-</a>
-</div>
+容器服务入口为 `python -m tchmaterial_parser.web`，健康检查为 `GET /api/health`。
 
 ## ⚖️ 免责声明
 
-- 本工具**仅提供下载上的便利**，不存储、不托管、不分发任何资源内容，所有资源均直接来自[国家中小学智慧教育平台](https://basic.smartedu.cn/)。
-- 所下载资源的**版权归原平台及相关权利人所有**，请仅用于个人学习与教学参考，**请勿用于商业用途或二次分发**。
-- 使用本工具时请遵守该平台的服务条款及您所在地区的法律法规。因使用本工具产生的任何后果由使用者自行承担。
-- 本项目与国家中小学智慧教育平台**没有任何隶属或合作关系**。
+本工具仅用于学习与技术研究。下载和使用资源时，请遵守国家中小学智慧教育平台的服务条款及相关法律法规，尊重资源版权，勿将下载内容用于商业用途或未经授权的传播。
 
 ## 📜 许可证
 
-本项目基于 [MIT 许可证](LICENSE)，欢迎自由使用和二次开发。
-
-本项目使用了 [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji) 中的部分图片资源，按照 [MIT 许可证](./licenses/Microsoft-Fluent-Emoji.txt)授权使用。
-
-## 💌 友情链接
-
-- 🪟 [tchMaterial-parser-for-Windows7](https://github.com/Minecraftgoose/tchMaterial-parser-for-Windows7)：本项目的一个分支，支持 **Windows 7**，使用 Python 3.8 语法
-- 🎓 [惠窗中小学端](https://github.com/bluseliu50/huichuang_basic)：资源解析部分参考了本项目，使用 Flutter 框架编写，支持 macOS / Windows / Linux / **Android / iOS**（[CC BY-NC-SA 4.0](https://github.com/bluseliu50/huichuang_basic/blob/main/LICENSE) 许可）
-- 📚 [ChinaTextbook](https://github.com/TapXWorld/ChinaTextbook)：归档的电子课本 PDF 合集，包含小学、初中、高中和大学的各类教材
-
-<div align="center">
-<sub>如果这个工具对您有帮助，欢迎点一个 ⭐ Star 支持一下！</sub>
-</div>
+项目采用 [MIT License](./LICENSE)。第三方资源许可见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。

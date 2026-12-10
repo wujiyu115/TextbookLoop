@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Web 版的数据目录：下载的教材、下载记录与设置都放在同一个可挂载目录中
+# Docker 版的数据目录：下载的教材、下载记录与设置都放在同一个可挂载目录中
 #
 # 容器里通过 -v /mnt/user/...:/data 挂载，并把环境变量 TCHMATERIAL_DATA_DIR 设为 /data，
 # 这样教材、记录与登录凭据（HOME=/data 时的 ~/.config）都会落在宿主机上。

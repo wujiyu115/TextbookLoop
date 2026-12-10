@@ -2,7 +2,7 @@ import unittest
 
 from requests import ConnectionError
 
-from src.tchmaterial_parser.ui import download_panel, runtime
+from src.tchmaterial_parser import downloader as download_panel
 
 
 class FakeResponse:
@@ -40,9 +40,6 @@ class FailingSession:
 
 class DownloadFailureTest(unittest.TestCase):
     def setUp(self) -> None:
-        # 置为关闭状态后 ui_call() 不会真正执行回调，因此桩控件只需提供 config 属性
-        runtime.app_closing = True
-        self.addCleanup(setattr, runtime, "app_closing", False)
         self.addCleanup(setattr, download_panel, "session", download_panel.session)
         previous_token = download_panel.config.access_token
         previous_mac = download_panel.config.mac_key
@@ -55,14 +52,11 @@ class DownloadFailureTest(unittest.TestCase):
         previous_interval = download_panel._MIN_REQUEST_INTERVAL
         self.addCleanup(setattr, download_panel, "_MIN_REQUEST_INTERVAL", previous_interval)
         download_panel._MIN_REQUEST_INTERVAL = 0
-        widget = FakeWidget()
-        download_panel.bind_widgets(widget, widget, widget, widget, widget, widget)
 
     def failure_reason(self, status_code: int) -> str:
         download_panel.session = FakeSession(status_code)
-        download_panel.download_states = []
-        download_panel.download_file("https://example.invalid/book.pdf", "book.pdf")
-        return download_panel.download_states[0]["failed_reason"]
+        state = download_panel.download_file("https://example.invalid/book.pdf", "book.pdf")
+        return state["failed_reason"]
 
     def test_reports_server_errors_unrelated_to_the_token(self) -> None:
         self.assertEqual(self.failure_reason(404), "服务器返回 HTTP 状态码 404")
@@ -90,8 +84,7 @@ class DownloadFailureTest(unittest.TestCase):
         download_panel.session = fake_session
         original_url = "https://r1-ndr-private.ykt.cbern.com.cn/book.pdf?source=catalog"
 
-        download_panel.download_states = []
-        download_panel.download_file(original_url, "book.pdf")
+        state = download_panel.download_file(original_url, "book.pdf")
 
         requested_url = fake_session.requested_urls[0]
         self.assertEqual(requested_url, original_url)
@@ -100,8 +93,8 @@ class DownloadFailureTest(unittest.TestCase):
             fake_session.requested_headers[0]["X-ND-AUTH"],
             'MAC id="private-token",nonce="0",mac="0"',
         )
-        self.assertEqual(download_panel.download_states[0]["download_url"], original_url)
-        self.assertNotIn(token, download_panel.download_states[0]["failed_reason"])
+        self.assertEqual(state["download_url"], original_url)
+        self.assertNotIn(token, state["failed_reason"])
 
     def test_signs_private_download_when_mac_key_is_present(self) -> None:
         download_panel.config.access_token = "tok"

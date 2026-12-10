@@ -1,4 +1,4 @@
-# 构建上下文排除项：桌面打包产物、测试与本地数据都不进入镜像
+# 构建上下文排除项：测试、本地数据与开发产物都不进入镜像
 .git
 .github
 .gitignore
@@ -14,6 +14,8 @@ __pycache__
 .mypy_cache
 .venv
 venv
+frontend/node_modules
+frontend/dist
 tests
 docs
 assets

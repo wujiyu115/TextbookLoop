@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 from src.tchmaterial_parser.api import ResourceInfo, get_relative_dir
-from src.tchmaterial_parser.ui.download_panel import (
+from src.tchmaterial_parser.downloader import (
     allocate_download_paths,
     download_filename,
     sanitize_filename,

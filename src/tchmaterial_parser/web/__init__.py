@@ -1,2 +1,2 @@
 # -*- coding: utf-8 -*-
-# Web 版：基于 FastAPI 的浏览器界面，复用桌面版的解析与下载引擎
+# Docker 版：FastAPI 浏览器界面与独立下载引擎

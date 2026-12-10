@@ -8,7 +8,7 @@ import json, os, threading, time
 import uuid
 from pathlib import Path
 
-from ..ui.download_panel import redact_access_token
+from ..downloader import redact_access_token
 from .paths import downloads_dir, ensure_dirs, records_file
 
 _lock = threading.RLock()
