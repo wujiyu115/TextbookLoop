@@ -1,5 +1,8 @@
 import { createBrowserRouter, Navigate, Outlet } from "react-router-dom"
 import { AppLayout } from "@/layouts/app-layout"
+import AssistantLesson from "@/pages/assistant-lesson"
+import AssistantPage from "@/pages/assistant"
+import LessonsPage from "@/pages/lessons"
 import ArtifactsPage from "@/pages/artifacts"
 import BrowsePage from "@/pages/browse"
 import DashboardPage from "@/pages/dashboard"
@@ -29,7 +32,12 @@ export const router=createBrowserRouter([{element:<Root/>,children:[
  {path:"/library",element:<Navigate to="/materials/library" replace/>},
  {path:"/browse",element:<Navigate to="/materials/sources" replace/>},
  {path:"/knowledge",element:<KnowledgePage/>},
- {path:"/artifacts",element:<ArtifactsPage/>},
+ {path:"/studio",element:<ArtifactsPage/>},
+ {path:"/artifacts",element:<Navigate to="/studio" replace/>},
+ {path:"/lessons",element:<LessonsPage/>},
+ {path:"/lessons/:id",element:<LessonsPage/>},
+ {path:"/assistant",element:<AssistantPage/>},
+ {path:"/assistant/lessons/:id",element:<AssistantLesson/>},
  {path:"/practice",element:<PracticePage/>},
  {path:"/review",element:<ReviewPage/>},
  {path:"/tasks",element:<Navigate to="/materials/downloads" replace/>},

@@ -1,3 +1,4 @@
+import json
 import time
 from pathlib import Path
 import pymupdf
@@ -5,7 +6,7 @@ import pytest
 import threading
 from unittest.mock import patch
 from fastapi.testclient import TestClient
-from src.tchmaterial_parser.learning import db, jobs, service
+from src.tchmaterial_parser.learning import db, export, jobs, service
 from src.tchmaterial_parser.learning.analysis import summarize
 from src.tchmaterial_parser.learning import generation
 from src.tchmaterial_parser.web import paths
@@ -23,17 +24,34 @@ def test_full_learning_loop(learning_env):
  with patch("src.tchmaterial_parser.learning.analysis.ai.get_config",return_value={"configured":True}),patch("src.tchmaterial_parser.learning.analysis.ai.chat",return_value=payload):points=service.analyze_chapter(chapter["id"])
  assert points and points[0]["sources"];assert points[0]["name"]=="Addition within 10";assert "How can" not in points[0]["name"]
  kp=service.update_knowledge(points[0]["id"],{"status":"published"});assert kp["status"]=="published"
- scenes={"scenes":[{"type":"diagram","title":"图一","body":"画出5个1米。","diagram":{"kind":"segments","unit":"米","segments":[{"label":"一步","value":1}],"caption":"一步一米"}},{"type":"diagram","title":"图二","body":"画出10个1米。","diagram":{"kind":"segments","unit":"米","segments":[{"label":"路程","value":10}],"caption":"十米"}},{"type":"explain","title":"方法","body":"选择标准再相乘"},{"type":"example","title":"例题","body":"每步1米，走10步是10米"},{"type":"checkpoint","title":"检查","body":"试一试","prompt":"20步多少米","answer":"20米"},{"type":"summary","title":"小结","body":"标准乘段数"}]}
- with patch("src.tchmaterial_parser.learning.generation.ai.chat",return_value=__import__('json').dumps(scenes,ensure_ascii=False)):artifact=service.generate_artifact(kp["id"])
- assert len(artifact["scenes"])>=5
+ frames = [{"caption":f"第{i}步", "shapes":[{"type":"rect","color":"blue","x":20,"y":20,"width":i*60,"height":36}]} for i in (1, 2)]
+ frames[1]["shapes"].append({"type":"text","color":"ink","x":30,"y":100,"text":"<b>两步</b>"})
+ scenes = [{"type":"diagram","title":f"图{i}","body":"一段代表一步。","diagram":{"kind":"animation","frames":frames}} for i in (1, 2)]
+ scenes += [{"type":kind,"title":title,"body":body} for kind,title,body in (
+  ("explain","方法","选择标准再相乘"), ("example","例题","每步1米，走10步是10米"), ("summary","小结","标准乘段数"))]
+ scenes.append({"type":"checkpoint","title":"检查","body":"试一试","prompt":"20步多少米","answer":"20米"})
+ invalid = json.dumps({"scenes":scenes}).replace('"color": "blue"', '"color": "url(example.invalid)"')
+ with patch.object(generation.pi_agent, "chat", side_effect=[invalid, json.dumps({"scenes":scenes})]) as chat:
+  artifact = service.generate_artifact(kp["id"])
+  assert chat.call_count == 2
+  assert "动画图解不符合约定" in chat.call_args.args[0]
+ assert artifact["scenes"] == scenes
+ document = export.export_artifact(artifact["id"]).read_text(encoding="utf-8")
+ assert document.count("data-step hidden") == 2
+ assert "&lt;b&gt;两步&lt;/b&gt;" in document and "<b>两步</b>" not in document
  question_items=[]
  for i in range(6):question_items.append({"question_type":"numeric" if i<2 else "choice","difficulty":["basic","standard","advanced"][i%3],"prompt":f"每步1米，走{i+2}步共多少米？","options":[] if i<2 else [str(i+2),"1","10","20"],"answer":{"value":i+2,"unit":"米"} if i<2 else {"index":0},"explanation":f"1×{i+2}={i+2}米","misconceptions":{}})
- with patch("src.tchmaterial_parser.learning.generation.ai.chat",side_effect=[__import__('json').dumps({"questions":question_items},ensure_ascii=False),'{"valid":true,"issues":[]}']):questions=service.generate_questions(kp["id"],6)
+ with patch("src.tchmaterial_parser.learning.structured.ai.chat",side_effect=[__import__('json').dumps({"questions":question_items},ensure_ascii=False),'{"valid":true,"issues":[]}']):questions=service.generate_questions(kp["id"],6)
  assert service.publish_questions([q["id"] for q in questions])==6
  wrong=service.submit_attempt("default",questions[0]["id"],1);assert not wrong["correct"];assert service.mistakes("default","open")
- correct=service.submit_attempt("default",questions[0]["id"],2);service.submit_attempt("default",questions[0]["id"],2);assert not service.mistakes("default","open")
+ correct=service.submit_attempt("default",questions[0]["id"],2)
+ assert correct["due_at"] == wrong["due_at"] and service.active_mistakes("default")
+ with patch("src.tchmaterial_parser.learning.service.time.time",return_value=wrong["due_at"]+1):
+  assert len(service.due_reviews("default")) == 1
+  service.submit_attempt("default",questions[0]["id"],2)
+ assert not service.mistakes("default","open")
  assert service.mastery("default",kp["id"])["evidence_count"]==3
- assert service.due_reviews("default",time.time()+4*86400)
+ assert service.due_reviews("default",wrong["due_at"]+4*86400)
  assert db.backup().joinpath("learning.db").is_file()
 
 def test_chapter_summary_rejects_activity_titles(learning_env):
@@ -49,9 +67,9 @@ def test_model_is_required_for_generation(learning_env):
 
 def test_generation_rejects_empty_courseware_and_template_question(learning_env):
  kp={"name":"估测较长距离的方法","description":"选择标准","mastery_criteria":["会估测"],"chapter_id":"ch"}
- with patch("src.tchmaterial_parser.learning.generation.context",return_value="{}"),patch("src.tchmaterial_parser.learning.generation.ai.chat",return_value='{"scenes":[{"type":"explain","title":"概念","body":"空泛"}]}'),pytest.raises(ValueError):generation.lesson(kp)
+ with patch("src.tchmaterial_parser.learning.generation.context",return_value="{}"),patch.object(generation.pi_agent,"chat",return_value='{"scenes":[{"type":"explain","title":"概念","body":"空泛"}]}'),pytest.raises(ValueError):generation.lesson(kp)
  bad='{"questions":[{"question_type":"choice","difficulty":"basic","prompt":"哪项说法最符合教材要点？","options":["a","b","c","d"],"answer":{"index":0},"explanation":"a","misconceptions":{}}]}'
- with patch("src.tchmaterial_parser.learning.generation.context",return_value="{}"),patch("src.tchmaterial_parser.learning.generation.ai.chat",return_value=bad),pytest.raises(ValueError):generation.questions(kp,1)
+ with patch("src.tchmaterial_parser.learning.generation.context",return_value="{}"),patch("src.tchmaterial_parser.learning.structured.ai.chat",return_value=bad),pytest.raises(ValueError):generation.questions(kp,1)
 
 
 def test_ai_summary_uses_verified_source(learning_env):

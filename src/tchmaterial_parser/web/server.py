@@ -15,6 +15,7 @@ from .. import __version__
 from . import jobs
 from .api import router
 from ..learning.api import router as learning_router
+from ..learning import assistant
 from ..learning import db as learning_db
 from ..learning import jobs as learning_jobs
 from .paths import ensure_dirs
@@ -29,6 +30,7 @@ async def lifespan(app: FastAPI):
     jobs.manager.recover_interrupted()
     learning_db.initialize()
     learning_jobs.recover()
+    assistant.recover()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logger.info("TextbookLoop %s 已启动", __version__)
     try:

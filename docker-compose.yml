@@ -12,8 +12,9 @@ services:
       - PUID=${PUID:-0}
       - PGID=${PGID:-0}
     volumes:
-      # 教材文件、下载记录与登录凭据都在这里，删除容器不会丢失
-      - /mnt/user/appdata/tchMaterial-parser:/data
+      # 已有安装请先迁移旧目录，再使用新路径，避免启动成空白实例。
+      - /mnt/user/appdata/TextbookLoop:/data
+      - /mnt/user/downloads/TextbookLoop:/data/downloads
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=4)"]
       interval: 30s

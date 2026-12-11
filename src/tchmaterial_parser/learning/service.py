@@ -204,9 +204,15 @@ def graph(textbook_id: str | None=None) -> dict:
 def generate_artifact(kp_id: str, artifact_type: str="lesson") -> dict:
     from . import generation
     kp=get_knowledge_point(kp_id)
+    if kp["status"] != "published":
+        raise ValueError("请先审核并发布知识点")
     scenes=generation.lesson(kp)
     artifact_id=_id("art");now=time.time()
-    with db.transaction() as c:c.execute("INSERT INTO learning_artifacts VALUES(?,?,?,?,?,?,?,?,?,?)",(artifact_id,kp_id,artifact_type,f"{kp['name']}学习课件","draft",_json(scenes),_json(kp["sources"]),1,now,now))
+    with db.transaction() as c:
+        if not c.execute("SELECT 1 FROM knowledge_points WHERE id=? AND status='published' AND revision=?", (kp_id, kp["revision"])).fetchone():
+            raise ValueError("知识点已变更，请重新生成")
+        c.execute("INSERT INTO learning_artifacts VALUES(?,?,?,?,?,?,?,?,?,?)",(artifact_id,kp_id,artifact_type,f"{kp['name']}学习课件","draft",_json(scenes),_json(kp["sources"]),1,now,now))
+        c.execute("INSERT INTO artifact_outlines VALUES(?,?)", (artifact_id, _json(kp["mastery_criteria"])))
     return get_artifact(artifact_id)
 
 
@@ -216,7 +222,7 @@ def delete_artifact(artifact_id: str) -> dict:
         if not result.rowcount:raise KeyError("课件不存在")
     # 清除服务端导出缓存，避免已删除内容仍以旧文件提供。
     from ..web.paths import data_dir
-    for suffix in ("html","json","zip"):
+    for suffix in ("html","json","zip","md"):
         (data_dir()/"exports"/f"{artifact_id}.{suffix}").unlink(missing_ok=True)
     return {"deleted":artifact_id}
 
@@ -234,77 +240,219 @@ def delete_question(question_id: str) -> dict:
     return {"deleted":question_id,"archived":False}
 
 
-def get_artifact(artifact_id: str) -> dict:
-    with db.connect() as c:r=c.execute("SELECT * FROM learning_artifacts WHERE id=?",(artifact_id,)).fetchone()
-    if not r:raise KeyError("课件不存在")
-    item=dict(r);item["scenes"]=_loads(item.pop("scenes_json"),[]);item["sources"]=_loads(item.pop("source_json"),[]);return item
+_ARTIFACT_DETAILS = """
+SELECT a.*, COALESCE(o.goals_json,k.mastery_criteria_json) AS mastery_criteria_json,
+       k.name AS knowledge_name, t.title AS textbook_title
+FROM learning_artifacts a JOIN knowledge_points k ON k.id=a.knowledge_point_id
+JOIN textbooks t ON t.id=k.textbook_id LEFT JOIN artifact_outlines o ON o.artifact_id=a.id
+"""
+_PUBLISHED_LESSONS = "a.status='published' AND k.status='published'"
 
 
-def list_artifacts(kp_id: str | None=None) -> list[dict]:
-    with db.connect() as c:data=db.rows(c,"SELECT * FROM learning_artifacts WHERE status!='archived'"+(" AND knowledge_point_id=?" if kp_id else "")+" ORDER BY updated_at DESC",(kp_id,) if kp_id else ())
-    for x in data:x["scenes"]=_loads(x.pop("scenes_json"),[]);x["sources"]=_loads(x.pop("source_json"),[])
-    return data
+def _artifact_view(item: dict) -> dict:
+    item["scenes"] = _loads(item.pop("scenes_json"), [])
+    item["sources"] = _loads(item.pop("source_json"), [])
+    item["outline"] = {
+        "goals": _loads(item.pop("mastery_criteria_json"), []),
+        "topics": [scene.get("title", "") for scene in item["scenes"] if scene.get("title")],
+        "pages": sorted({source["page_number"] for source in item["sources"] if source.get("page_number")}),
+    }
+    return item
+
+
+def get_artifact(artifact_id: str, *, published_only: bool = False) -> dict:
+    sql = _ARTIFACT_DETAILS + " WHERE a.id=?"
+    if published_only:
+        sql += " AND " + _PUBLISHED_LESSONS
+    with db.connect() as connection:
+        row = connection.execute(sql, (artifact_id,)).fetchone()
+    if not row:
+        raise KeyError("课件不存在或尚未发布")
+    return _artifact_view(dict(row))
+
+
+def list_artifacts(kp_id: str | None = None) -> list[dict]:
+    sql = _ARTIFACT_DETAILS + " WHERE a.status!='archived'"
+    if kp_id:
+        sql += " AND a.knowledge_point_id=?"
+    with db.connect() as connection:
+        data = db.rows(connection, sql + " ORDER BY a.updated_at DESC, a.id", (kp_id,) if kp_id else ())
+    return [_artifact_view(item) for item in data]
+
+
+def list_lessons() -> list[dict]:
+    with db.connect() as connection:
+        return db.rows(connection, """SELECT a.id, a.title, a.knowledge_point_id, t.title AS textbook_title
+            FROM learning_artifacts a JOIN knowledge_points k ON k.id=a.knowledge_point_id
+            JOIN textbooks t ON t.id=k.textbook_id WHERE """ + _PUBLISHED_LESSONS + " ORDER BY a.updated_at DESC, a.id")
+
+
+def update_outline(artifact_id: str, goals: list[str], topics: list[str], revision: int) -> dict:
+    goals = [goal.strip() for goal in goals]
+    topics = [topic.strip() for topic in topics]
+    if not goals or not all(goals) or not topics or not all(topics):
+        raise ValueError("请填写学习目标和每个场景的标题")
+    with db.transaction() as connection:
+        row = connection.execute("SELECT status,scenes_json,revision FROM learning_artifacts WHERE id=?", (artifact_id,)).fetchone()
+        if not row or row["status"] != "draft" or row["revision"] != revision:
+            raise ValueError("仅可编辑最新草稿，请刷新后重试")
+        scenes = _loads(row["scenes_json"], [])
+        if len(scenes) != len(topics):
+            raise ValueError("大纲标题数须与课件场景数一致")
+        for scene, topic in zip(scenes, topics):
+            scene["title"] = topic
+        connection.execute("UPDATE learning_artifacts SET scenes_json=?,revision=revision+1,updated_at=? WHERE id=?",
+                           (_json(scenes), time.time(), artifact_id))
+        connection.execute("INSERT OR REPLACE INTO artifact_outlines VALUES(?,?)", (artifact_id, _json(goals)))
+    return get_artifact(artifact_id)
+
+
+def set_artifact_published(artifact_id: str, published: bool, revision: int | None = None) -> dict:
+    with db.transaction() as connection:
+        row = connection.execute("""SELECT a.status, a.scenes_json, a.revision, k.status AS knowledge_status
+            FROM learning_artifacts a JOIN knowledge_points k ON k.id=a.knowledge_point_id WHERE a.id=?""", (artifact_id,)).fetchone()
+        if not row or row["status"] == "archived":
+            raise KeyError("课件不存在")
+        if revision is not None and row["revision"] != revision:
+            raise ValueError("课件已更新，请刷新并重新审核")
+        if published and (row["knowledge_status"] != "published" or not _loads(row["scenes_json"], [])):
+            raise ValueError("请先发布知识点并确认课件含有教学内容")
+        connection.execute("UPDATE learning_artifacts SET status=?,revision=revision+1,updated_at=? WHERE id=?", ("published" if published else "draft", time.time(), artifact_id))
+    return get_artifact(artifact_id)
 
 
 def generate_questions(kp_id: str,count: int=6) -> list[dict]:
     from . import generation
     kp=get_knowledge_point(kp_id);created=[];now=time.time()
+    if kp["status"] != "published":
+        raise ValueError("请先审核并发布知识点")
     items=generation.questions(kp,count)
     with db.transaction() as c:
+      if not c.execute("SELECT 1 FROM knowledge_points WHERE id=? AND status='published' AND revision=?", (kp_id, kp["revision"])).fetchone():
+        raise ValueError("知识点已变更，请重新生成")
       for question in items:
         qid=_id("q")
         c.execute("INSERT INTO questions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",(qid,kp_id,question['question_type'],question['difficulty'],question['prompt'],_json(question.get('options',[])),_json(question['answer']),question['explanation'],_json(question.get('misconceptions',{})),"draft",1,now,now));created.append(qid)
     return [get_question(x) for x in created]
 
 
-def get_question(qid: str, include_answer: bool=True) -> dict:
-    with db.connect() as c:r=c.execute("SELECT * FROM questions WHERE id=?",(qid,)).fetchone()
-    if not r:raise KeyError("题目不存在")
-    x=dict(r);x["options"]=_loads(x.pop("options_json"),[]);x["answer"]=_loads(x.pop("answer_json"),{});x["misconceptions"]=_loads(x.pop("misconception_json"),{});
-    if not include_answer:x.pop("answer",None)
-    return x
+def _question_view(question: dict, include_answer: bool) -> dict:
+    question["options"] = _loads(question.pop("options_json"), [])
+    answer = question.pop("answer_json")
+    misconceptions = question.pop("misconception_json")
+    if include_answer:
+        question["answer"] = _loads(answer, {})
+        question["misconceptions"] = _loads(misconceptions, {})
+    else:
+        question.pop("explanation", None)
+    return question
 
 
-def list_questions(kp_id: str | None=None,status: str | None=None,include_answers: bool=True) -> list[dict]:
-    sql="SELECT id FROM questions WHERE status!='archived'";p=[]
-    if kp_id:sql+=" AND knowledge_point_id=?";p.append(kp_id)
-    if status:sql+=" AND status=?";p.append(status)
-    with db.connect() as c:ids=[r[0] for r in c.execute(sql,tuple(p))]
-    return [get_question(x,include_answers) for x in ids]
+def get_question(qid: str, include_answer: bool = True) -> dict:
+    with db.connect() as connection:
+        row = connection.execute("SELECT * FROM questions WHERE id=?", (qid,)).fetchone()
+    if not row:
+        raise KeyError("题目不存在")
+    return _question_view(dict(row), include_answer)
+
+
+def list_questions(kp_id: str | None = None, status: str | None = None, include_answers: bool = True) -> list[dict]:
+    sql = "SELECT q.* FROM questions q JOIN knowledge_points k ON k.id=q.knowledge_point_id WHERE q.status!='archived'"
+    params = []
+    if not include_answers:
+        sql += " AND q.status='published' AND k.status='published'"
+    if kp_id:
+        sql += " AND q.knowledge_point_id=?"
+        params.append(kp_id)
+    if status:
+        sql += " AND q.status=?"
+        params.append(status)
+    with db.connect() as connection:
+        items = db.rows(connection, sql + " ORDER BY q.created_at, q.id", tuple(params))
+    return [_question_view(item, include_answers) for item in items]
 
 
 def publish_questions(ids: list[str]) -> int:
-    with db.transaction() as c:
-        result=c.execute(f"UPDATE questions SET status='published',updated_at=? WHERE id IN ({','.join('?'*len(ids))})",(time.time(),*ids)) if ids else None
-        return result.rowcount if result else 0
+    if not ids:
+        return 0
+    with db.transaction() as connection:
+        result = connection.execute(f"""UPDATE questions SET status='published',updated_at=?
+            WHERE status='draft' AND id IN ({','.join('?' * len(ids))})
+            AND knowledge_point_id IN (SELECT id FROM knowledge_points WHERE status='published')""", (time.time(), *ids))
+        return result.rowcount
 
 
-def submit_attempt(learner_id: str,question_id: str,answer,duration_ms: int=0,hints_used: int=0,session_id: str|None=None) -> dict:
-    question=get_question(question_id); expected=question["answer"]
-    if question["question_type"]=="choice":correct=int(answer)==int(expected.get("index",-1)); misconception=question["misconceptions"].get(str(answer))
-    elif question["question_type"]=="numeric":
-        try:correct=math.isclose(float(str(answer).strip()),float(expected['value']),rel_tol=1e-6,abs_tol=1e-6)
-        except (ValueError,TypeError):correct=False
-        misconception=None if correct else "计算或单位换算错误"
-    else:
-        normalized=str(answer).casefold();keywords=expected.get("keywords",[]);correct=bool(keywords) and all(str(k).casefold() in normalized for k in keywords);misconception=None if correct else "核心概念表述不完整"
-    attempt_id=_id("att");now=time.time();score=1.0 if correct else 0.0
-    with db.transaction() as c:
-        c.execute("INSERT INTO attempts VALUES(?,?,?,?,?,?,?,?,?,?,?)",(attempt_id,session_id,learner_id,question_id,_json(answer),int(correct),score,duration_ms,hints_used,question["explanation"],now))
-        row=c.execute("SELECT * FROM mastery_states WHERE learner_id=? AND knowledge_point_id=?",(learner_id,question["knowledge_point_id"])).fetchone()
-        alpha=(row["alpha"] if row else 1.4)+(1 if correct else 0);beta=(row["beta"] if row else 2.6)+(0 if correct else 1);count=(row["evidence_count"] if row else 0)+1
-        c.execute("INSERT OR REPLACE INTO mastery_states VALUES(?,?,?,?,?,?,?)",(learner_id,question["knowledge_point_id"],alpha,beta,count,now,now))
-        if not correct:
-            mistake_id=_id("mist");c.execute("INSERT INTO mistake_records VALUES(?,?,?,?,?,?,?,?,?,?)",(mistake_id,learner_id,question_id,question["knowledge_point_id"],attempt_id,misconception,"open",0,now,None))
+def submit_attempt(learner_id: str, question_id: str, answer, duration_ms: int = 0,
+                   hints_used: int = 0, session_id: str | None = None) -> dict:
+    attempt_id = _id("att")
+    now = time.time()
+    with db.transaction() as connection:
+        row = connection.execute("""SELECT q.* FROM questions q JOIN knowledge_points k ON k.id=q.knowledge_point_id
+            WHERE q.id=? AND q.status='published' AND k.status='published'""", (question_id,)).fetchone()
+        if not row:
+            raise KeyError("练习题不存在或尚未发布")
+        question = _question_view(dict(row), True)
+        expected = question["answer"]
+        if question["question_type"] == "choice":
+            if isinstance(answer, bool) or not isinstance(answer, (int, str)) or str(answer) not in {str(i) for i in range(len(question["options"]))}:
+                raise ValueError("请选择有效答案")
+            correct = int(answer) == expected.get("index", -1)
+            misconception = None if correct else question["misconceptions"].get(str(answer))
+        elif question["question_type"] == "numeric":
+            try:
+                correct = math.isclose(float(str(answer).strip()), float(expected["value"]), rel_tol=1e-6, abs_tol=1e-6)
+            except (ValueError, TypeError):
+                correct = False
+            misconception = None if correct else "计算或单位换算错误"
         else:
-            mistakes=c.execute("SELECT id,correct_streak FROM mistake_records WHERE learner_id=? AND question_id=? AND status='open'",(learner_id,question_id)).fetchall()
-            for m in mistakes:
-                streak=m["correct_streak"]+1;c.execute("UPDATE mistake_records SET correct_streak=?,status=?,resolved_at=? WHERE id=?",(streak,"resolved" if streak>=2 else "open",now if streak>=2 else None,m["id"]))
-        review_id="rev_"+hashlib.sha1(f"{learner_id}:{question['knowledge_point_id']}:{question_id}".encode()).hexdigest()[:16]
-        interval=1 if not correct else 3;due=now+interval*86400
-        c.execute("""INSERT INTO review_items(id,learner_id,knowledge_point_id,question_id,due_at,interval_days,stability,difficulty,repetitions,state,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(learner_id,knowledge_point_id,question_id) DO UPDATE SET due_at=excluded.due_at,interval_days=excluded.interval_days,stability=review_items.stability+?,difficulty=max(1,min(10,review_items.difficulty+?)),repetitions=review_items.repetitions+1,state='review',updated_at=excluded.updated_at""",(review_id,learner_id,question["knowledge_point_id"],question_id,due,interval,1.3 if correct else .8,4.8 if correct else 6,1,"review",now,.3 if correct else -.1,-.2 if correct else .4))
-    return {"attempt_id":attempt_id,"correct":correct,"score":score,"feedback":question["explanation"],"misconception":misconception,"mastery":mastery(learner_id,question["knowledge_point_id"])}
+            normalized = str(answer).casefold()
+            keywords = expected.get("keywords", [])
+            correct = bool(keywords) and all(str(keyword).casefold() in normalized for keyword in keywords)
+            misconception = None if correct else "核心概念表述不完整"
+
+        kp_id = question["knowledge_point_id"]
+        score = float(correct)
+        connection.execute("INSERT INTO attempts VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                           (attempt_id, session_id, learner_id, question_id, _json(answer), int(correct), score, duration_ms, hints_used, question["explanation"], now))
+        connection.execute("""INSERT INTO mastery_states VALUES(?,?,?,?,1,?,?)
+            ON CONFLICT(learner_id,knowledge_point_id) DO UPDATE SET
+            alpha=mastery_states.alpha+?, beta=mastery_states.beta+?, evidence_count=mastery_states.evidence_count+1,
+            last_practiced=excluded.last_practiced, updated_at=excluded.updated_at""",
+                           (learner_id, kp_id, 1.4 + correct, 2.6 + (not correct), now, now, int(correct), int(not correct)))
+
+        review = connection.execute("SELECT * FROM review_items WHERE learner_id=? AND question_id=?", (learner_id, question_id)).fetchone()
+        due = review and review["state"] != "archived" and review["due_at"] <= now
+        mistake_params = (learner_id, question_id)
+        if not correct:
+            connection.execute("UPDATE mistake_records SET correct_streak=0 WHERE learner_id=? AND question_id=? AND status='open'", mistake_params)
+            connection.execute("INSERT INTO mistake_records VALUES(?,?,?,?,?,?,?,?,?,?)",
+                               (_id("mist"), learner_id, question_id, kp_id, attempt_id, misconception, "open", 0, now, None))
+        elif due and hints_used == 0:
+            connection.execute("""UPDATE mistake_records SET
+                status=CASE WHEN correct_streak>=1 THEN 'resolved' ELSE 'open' END,
+                resolved_at=CASE WHEN correct_streak>=1 THEN ? ELSE NULL END,
+                correct_streak=min(2,correct_streak+1) WHERE learner_id=? AND question_id=? AND status='open'""",
+                               (now, *mistake_params))
+        else:
+            connection.execute("UPDATE mistake_records SET correct_streak=1 WHERE learner_id=? AND question_id=? AND status='open'", mistake_params)
+
+        interval = 1 if not correct or hints_used else 3
+        due_at = now + interval * 86400
+        if review and review["state"] != "archived" and correct:
+            if not due:
+                interval, due_at = review["interval_days"], review["due_at"]
+            elif hints_used == 0:
+                interval = min(30, max(3, review["interval_days"] * 2))
+                due_at = now + interval * 86400
+        review_id = review["id"] if review else _id("rev")
+        connection.execute("""INSERT INTO review_items(id,learner_id,knowledge_point_id,question_id,due_at,interval_days,repetitions,state,stability,difficulty,updated_at)
+            VALUES(?,?,?,?,?,?,1,'review',?,?,?) ON CONFLICT(learner_id,knowledge_point_id,question_id) DO UPDATE SET
+            due_at=excluded.due_at,interval_days=excluded.interval_days,repetitions=review_items.repetitions+1,
+            stability=max(0.1,review_items.stability+?),difficulty=max(1,min(10,review_items.difficulty+?)),
+            state='review',updated_at=excluded.updated_at""", (review_id, learner_id, kp_id, question_id, due_at, interval,
+            1.3 if correct else .8, 4.8 if correct else 6, now, .3 if correct else -.1, -.2 if correct else .4))
+    return {"attempt_id": attempt_id, "correct": correct, "score": score, "feedback": question["explanation"],
+            "misconception": misconception, "mastery": mastery(learner_id, kp_id), "due_at": due_at}
 
 
 def mastery(learner_id: str,kp_id: str|None=None) -> dict|list[dict]:
@@ -316,20 +464,43 @@ def mastery(learner_id: str,kp_id: str|None=None) -> dict|list[dict]:
     return data
 
 
-def mistakes(learner_id: str,status: str|None=None) -> list[dict]:
-    sql="""SELECT m.*,q.prompt,k.name knowledge_name FROM mistake_records m JOIN questions q ON q.id=m.question_id JOIN knowledge_points k ON k.id=m.knowledge_point_id WHERE m.learner_id=?""";p=[learner_id]
-    if status:sql+=" AND m.status=?";p.append(status)
-    sql+=" ORDER BY m.created_at DESC"
-    with db.connect() as c:return db.rows(c,sql,tuple(p))
+def mistakes(learner_id: str, status: str | None = None) -> list[dict]:
+    sql = """SELECT m.*,q.prompt,k.name AS knowledge_name FROM mistake_records m
+        JOIN questions q ON q.id=m.question_id JOIN knowledge_points k ON k.id=m.knowledge_point_id
+        WHERE m.learner_id=?"""
+    params = [learner_id]
+    if status:
+        sql += " AND m.status=?"
+        params.append(status)
+    with db.connect() as connection:
+        return db.rows(connection, sql + " ORDER BY m.created_at DESC, m.id", tuple(params))
 
 
-def due_reviews(learner_id: str,now: float|None=None) -> list[dict]:
-    now=now or time.time()
-    with db.connect() as c:return db.rows(c,"""SELECT r.*,k.name knowledge_name,q.prompt,q.question_type,q.options_json FROM review_items r JOIN knowledge_points k ON k.id=r.knowledge_point_id LEFT JOIN questions q ON q.id=r.question_id WHERE r.learner_id=? AND r.due_at<=? AND r.state!='archived' ORDER BY r.due_at""",(learner_id,now))
+def active_mistakes(learner_id: str) -> list[dict]:
+    with db.connect() as connection:
+        return db.rows(connection, """SELECT m.*,q.prompt,k.name AS knowledge_name FROM mistake_records m
+            JOIN questions q ON q.id=m.question_id JOIN knowledge_points k ON k.id=m.knowledge_point_id
+            WHERE m.learner_id=? AND m.status='open' AND q.status='published' AND k.status='published'
+            AND m.id=(SELECT previous.id FROM mistake_records previous
+                      WHERE previous.learner_id=m.learner_id AND previous.question_id=m.question_id AND previous.status='open'
+                      ORDER BY previous.created_at DESC,previous.id LIMIT 1)
+            ORDER BY m.created_at DESC,m.id""", (learner_id,))
+
+
+def due_reviews(learner_id: str, now: float | None = None) -> list[dict]:
+    if now is None:
+        now = time.time()
+    with db.connect() as connection:
+        return db.rows(connection, """SELECT r.*,k.name AS knowledge_name,q.prompt,q.question_type,q.options_json
+            FROM review_items r JOIN knowledge_points k ON k.id=r.knowledge_point_id JOIN questions q ON q.id=r.question_id
+            WHERE r.learner_id=? AND r.due_at<=? AND r.state!='archived' AND k.status='published' AND q.status='published'
+            ORDER BY r.due_at,r.id""", (learner_id, now))
 
 
 def dashboard(learner_id: str="default") -> dict:
     with db.connect() as c:
-        counts={name:c.execute(sql,(learner_id,) if '?' in sql else ()).fetchone()[0] for name,sql in {
-          "textbooks":"SELECT count(*) FROM textbooks","knowledge":"SELECT count(*) FROM knowledge_points WHERE status='published'","open_mistakes":"SELECT count(*) FROM mistake_records WHERE learner_id=? AND status='open'","due_reviews":"SELECT count(*) FROM review_items WHERE learner_id=? AND due_at<=strftime('%s','now')"}.items()}
+        counts={name:c.execute(sql).fetchone()[0] for name,sql in {
+          "textbooks":"SELECT count(*) FROM textbooks","knowledge":"SELECT count(*) FROM knowledge_points WHERE status='published'"}.items()}
+    counts["open_mistakes"] = len(active_mistakes(learner_id))
+    counts["due_reviews"] = len(due_reviews(learner_id))
     ms=mastery(learner_id);counts["average_mastery"]=sum(x["probability"] for x in ms)/len(ms) if ms else 0;return counts

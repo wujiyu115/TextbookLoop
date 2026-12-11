@@ -24,6 +24,7 @@
 
 ```bash
 python -m pip install -e . pytest flake8
+npm --prefix pi-agent ci  # 为课件生成安装 Pi SDK，需要 Node.js >= 22.19
 python -m tchmaterial_parser.web --reload
 ```
 

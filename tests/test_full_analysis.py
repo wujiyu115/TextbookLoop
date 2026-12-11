@@ -57,3 +57,17 @@ def test_full_analysis_success_replaces_published_old(staged_env):
     assert result['replaced'] == 1
     assert len(service.list_knowledge('tb')) == 2
     assert service.get_knowledge_point('old')['status'] == 'deprecated'
+
+
+def test_repeat_analysis_preserves_identical_published_point(staged_env):
+    with patch('src.tchmaterial_parser.learning.full_analysis.summarize', side_effect=[point(1), point(2)]):
+        analyze_textbook('tb')
+    first = next(item for item in service.list_knowledge('tb') if item['name'] == '新知识1')
+    service.update_knowledge(first['id'], {'status': 'published'})
+    with patch('src.tchmaterial_parser.learning.full_analysis.summarize', side_effect=[point(1), point(2)]):
+        assert analyze_textbook('tb')['replaced'] == 0
+    assert service.list_knowledge('tb', 'published')[0]['id'] == first['id']
+    changed = [{**point(1)[0], 'mastery_criteria': ['另一个目标']}]
+    with patch('src.tchmaterial_parser.learning.full_analysis.summarize', side_effect=[changed, point(2)]):
+        assert analyze_textbook('tb')['replaced'] == 1
+    assert service.get_knowledge_point(first['id'])['status'] == 'deprecated'

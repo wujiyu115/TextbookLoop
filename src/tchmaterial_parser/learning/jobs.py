@@ -69,24 +69,12 @@ def _run(job_id:str,textbook_id:str,job_type:str):
    result=analyze_textbook(textbook_id,report=report)
    _update(job_id,100,status="succeeded",output_json=result,finished_at=time.time())
   elif job_type=='pipeline':
-   kp=service.get_knowledge_point(textbook_id)
-   _event(job_id,'chapter',{'title':'根据教材原文重新总结知识点','current':1,'total':4})
-   from .analysis import summarize
-   with db.connect() as c:
-    chapter=c.execute('SELECT title FROM chapters WHERE id=?',(kp['chapter_id'],)).fetchone()
-    blocks=db.rows(c,'SELECT * FROM content_blocks WHERE chapter_id=? ORDER BY page_number',(kp['chapter_id'],))
-   points=summarize(chapter['title'],blocks,[])
-   if not points:raise ValueError('该章节未提取到知识点')
-   point=next((p for p in points if p['name']==kp['name']),points[0])
-   chosen=service.update_knowledge(kp['id'],{'description':point['description'],'mastery_criteria':point['mastery_criteria'],'status':'draft'})
-   _update(job_id,25)
-   _event(job_id,'chapter',{'title':'生成儿童讲解与实际图解','current':2,'total':4})
-   artifact=service.generate_artifact(chosen['id'])
+   _event(job_id,'chapter',{'title':'生成课件与图解','current':1,'total':2})
+   artifact=service.generate_artifact(textbook_id)
    _update(job_id,60)
-   _event(job_id,'chapter',{'title':'生成练习题并独立解答复核','current':3,'total':4})
-   questions=service.generate_questions(chosen['id'],6)
-   _update(job_id,95)
-   result={'knowledge_point':chosen,'artifact_id':artifact['id'],'question_ids':[q['id'] for q in questions],'needs_review':True}
+   _event(job_id,'chapter',{'title':'生成练习题并独立解答复核','current':2,'total':2})
+   questions=service.generate_questions(textbook_id,6)
+   result={'knowledge_point':service.get_knowledge_point(textbook_id),'artifact_id':artifact['id'],'question_ids':[q['id'] for q in questions],'needs_review':True}
    _update(job_id,100,status='succeeded',output_json=result,finished_at=time.time())
   else:raise ValueError("未知任务")
   _event(job_id,"finished",result)

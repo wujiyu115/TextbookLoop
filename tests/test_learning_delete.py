@@ -14,7 +14,7 @@ def deletion_env(tmp_path, monkeypatch):
     now = time.time()
     with db.transaction() as c:
         c.execute("INSERT INTO textbooks(id,title,file_path,created_at,updated_at) VALUES('tb','数学','book.pdf',?,?)", (now, now))
-        c.execute("INSERT INTO knowledge_points(id,textbook_id,name,description,mastery_criteria_json,created_at,updated_at) VALUES('kp','tb','估测距离','每分钟路程乘时间','[]',?,?)", (now, now))
+        c.execute("INSERT INTO knowledge_points(id,textbook_id,name,description,mastery_criteria_json,status,created_at,updated_at) VALUES('kp','tb','估测距离','每分钟路程乘时间','[]','published',?,?)", (now, now))
         c.execute("INSERT INTO learning_artifacts VALUES('art','kp','lesson','课件','draft','[]','[]',1,?,?)", (now, now))
         for qid in ('q1','q2'):
             c.execute("INSERT INTO questions VALUES(?,'kp','numeric','basic','每分钟60米，走10分钟多少米？','[]','{\"value\":600}','60×10=600米','{}','published',1,?,?)", (qid, now, now))

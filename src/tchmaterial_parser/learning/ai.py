@@ -25,6 +25,7 @@ def get_config(public: bool = True) -> dict:
         "base_url": os.getenv("AI_BASE_URL", saved.get("base_url", "https://api.openai.com/v1")),
         "model": os.getenv("AI_MODEL", saved.get("model", "")),
         "api_key": os.getenv("AI_API_KEY", saved.get("api_key", "")),
+        "skill_directory": saved.get("skill_directory", ""),
     }
     data["configured"] = bool(data["model"] and data["api_key"])
     if public:
@@ -32,14 +33,27 @@ def get_config(public: bool = True) -> dict:
     return data
 
 
-def save_config(base_url: str, model: str, api_key: str | None = None, provider: str = "openai") -> dict:
+def resolve_skill_directory(value: str) -> Path:
+    root = data_dir() / Path(value).expanduser()
+    for directory in (root, root / "teaching-animation"):
+        if (directory / "SKILL.md").is_file():
+            return directory.resolve()
+    raise ValueError("请填写服务端可读的 Skill 目录，目录中应有 SKILL.md 或 teaching-animation/SKILL.md。")
+
+
+def save_config(base_url: str, model: str, api_key: str | None = None, provider: str = "openai",
+                skill_directory: str | None = None) -> dict:
     if provider not in ("openai", "gemini"):
         raise ValueError("不支持的模型接口类型")
     if not base_url.startswith(("https://", "http://")):
         raise ValueError("模型地址必须使用 HTTP 或 HTTPS")
     old = get_config(False)
+    skills = old["skill_directory"] if skill_directory is None else skill_directory.strip()
+    if skill_directory is not None and skills:
+        resolve_skill_directory(skills)
     data = {"provider": provider, "base_url": base_url.rstrip("/"), "model": model,
-            "api_key": api_key if api_key not in (None, "***") else old.get("api_key", "")}
+            "api_key": api_key if api_key not in (None, "***") else old.get("api_key", ""),
+            "skill_directory": skills}
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")

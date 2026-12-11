@@ -1,56 +1,66 @@
-import { useQuery } from "@tanstack/react-query"
-import { CheckCircle2, Trash2, XCircle } from "lucide-react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
-import { toast } from "sonner"
-import { Button, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui"
-import { learningApi } from "@/learning-api"
+import { Link, useSearchParams } from "react-router-dom"
+import { Button, Card, CardContent, Input } from "@/components/ui"
+import { learningApi, learningRequest, type Question } from "@/learning-api"
+
+function Exercise({ question, nextId, similarId, onNext }: { question: Question; nextId?: string; similarId?: string; onNext: (id: string) => void }) {
+    const [answer, setAnswer] = useState<number | string>("")
+    const client = useQueryClient()
+    const attempt = useMutation({
+        mutationFn: () => learningApi.attempt({ question_id: question.id, answer }),
+        onSuccess: () => {
+            for (const key of ["reviews", "mistakes", "mastery", "learn-dashboard"]) void client.invalidateQueries({ queryKey: [key] })
+        },
+    })
+    const following = attempt.data?.correct ? nextId : similarId
+    const locked = attempt.isPending || attempt.isSuccess
+    return <Card><CardContent className="space-y-4 p-5">
+        <h2 className="text-lg font-semibold">{question.prompt}</h2>
+        {question.question_type === "choice" ? <div className="space-y-2">{question.options.map((option, index) =>
+            <button key={index} type="button" aria-pressed={answer === index} disabled={locked} onClick={() => setAnswer(index)} className={`w-full rounded-md border p-3 text-left ${answer === index ? "border-primary bg-accent" : ""}`}>
+                {String.fromCharCode(65 + index)}. {option}
+            </button>)}
+        </div> : <Input aria-label="你的答案" disabled={locked} value={answer} inputMode={question.question_type === "numeric" ? "decimal" : "text"} placeholder="输入答案" onChange={event => setAnswer(event.target.value)} />}
+        {!attempt.isSuccess && <Button disabled={locked || String(answer).trim() === ""} onClick={() => attempt.mutate()}>{attempt.isPending ? "提交中…" : "提交答案"}</Button>}
+        {attempt.isError && <p role="alert" className="text-sm text-destructive">{attempt.error.message}</p>}
+        {attempt.data && <div role="status" className="space-y-2 rounded-lg bg-muted p-4">
+            <b>{attempt.data.correct ? "回答正确" : "再看一下解题思路"}</b>
+            {attempt.data.misconception && <p className="text-sm">{attempt.data.misconception}</p>}
+            <p className="whitespace-pre-line text-sm">{attempt.data.feedback}</p>
+            <p className="text-xs text-muted-foreground">下次复习 · {new Date(attempt.data.due_at * 1000).toLocaleDateString()}</p>
+        </div>}
+        <div className="flex flex-wrap gap-2">
+            {attempt.isSuccess && following && <Button onClick={() => onNext(following)}>{attempt.data.correct ? "下一题" : "做一道同类题"}</Button>}
+            {attempt.isSuccess && <Button asChild variant="outline"><Link to="/review">查看复习安排</Link></Button>}
+        </div>
+    </CardContent></Card>
+}
 
 export default function Practice() {
-    const points = useQuery({ queryKey: ["knowledge"], queryFn: () => learningApi.knowledge() })
-    const [kp, setKp] = useState("")
-    const questions = useQuery({ queryKey: ["practice", kp], queryFn: () => learningApi.practice(kp), enabled: !!kp })
-    const [index, setIndex] = useState(0)
-    const [answer, setAnswer] = useState<any>(null)
-    const [result, setResult] = useState<any>(null)
-    const [generating, setGenerating] = useState(false)
-    const [deleting, setDeleting] = useState(false)
-    const question = questions.data?.[index]
-    async function selectKnowledge(id: string) {
-        setKp(id); setIndex(0); setAnswer(null); setResult(null)
-        if (!id) return
-        const existing = await learningApi.questions(id)
-        if (existing.length) return
-        setGenerating(true)
-        try {
-            const generated = await learningApi.generateQuestions(id)
-            await learningApi.publishQuestions(generated.map((item: any) => item.id))
-            await questions.refetch()
-            toast.success("模型已生成并独立复核练习题")
-        } catch (error) {
-            setKp(""); toast.error(error instanceof Error ? error.message : "出题失败")
-        } finally { setGenerating(false) }
-    }
-    async function removeQuestion() {
-        if(!question || !confirm('删除当前题目？已有作答、错题记录会保留，题目将从练习中移除。'))return
-        setDeleting(true)
-        try {
-            const removed=await learningApi.deleteQuestion(question.id)
-            setIndex(0);setAnswer(null);setResult(null)
-            await questions.refetch()
-            toast.success(removed.archived?'题目已移除，历史学习记录已保留':'题目已删除')
-        }catch(error){toast.error(error instanceof Error?error.message:'删除失败')}
-        finally{setDeleting(false)}
-    }
-    return <div className="space-y-6">
-        <div><h1 className="text-2xl font-bold">练习</h1><p className="text-sm text-muted-foreground">模型依据教材生成有数字情境、计算过程和错误诊断的练习</p></div>
-        <select disabled={generating} className="h-9 w-full max-w-md rounded-md border bg-background px-3" value={kp} onChange={e => selectKnowledge(e.target.value)}><option value="">选择已发布知识点</option>{points.data?.filter(x => x.status === "published").map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
-        {kp&&!questions.isLoading&&!questions.data?.length&&!generating&&<p className="text-sm text-muted-foreground">当前知识点没有已发布练习题。</p>}
-        {generating && <p className="text-sm text-muted-foreground">正在生成题目，并由模型独立解答复核…</p>}
-        {question && <Card className="max-w-2xl"><CardHeader><div className="mb-2 text-xs text-muted-foreground">{question.difficulty} · {question.question_type === "numeric" ? "计算题" : "选择题"}</div><CardTitle>{question.prompt}</CardTitle></CardHeader><CardContent className="space-y-4">
-            {question.question_type === "choice" ? <div className="space-y-2">{question.options.map((option: string, i: number) => <button key={i} className={`w-full rounded-md border p-3 text-left ${answer === i ? "border-primary bg-accent" : ""}`} onClick={() => setAnswer(i)}>{String.fromCharCode(65 + i)}. {option}</button>)}</div> : <Input inputMode="decimal" placeholder="输入数值答案" onChange={e => setAnswer(e.target.value)} />}
-            <Button disabled={answer === null || answer === ""} onClick={async () => setResult(await learningApi.attempt({ question_id: question.id, answer }))}>提交答案</Button>
-            {result && <div className={`rounded-md p-4 ${result.correct ? "bg-green-500/10" : "bg-red-500/10"}`}>{result.correct ? <CheckCircle2 className="inline h-5 w-5 text-green-600" /> : <XCircle className="inline h-5 w-5 text-red-600" />} <b>{result.correct ? "回答正确" : "需要再复习"}</b><p className="mt-2 whitespace-pre-line text-sm">{result.feedback}</p></div>}
-            <div className="flex justify-between"><span className="text-sm text-muted-foreground">{index + 1} / {questions.data?.length}</span><Button variant="outline" disabled={deleting} onClick={removeQuestion}><Trash2 className="h-4 w-4 text-destructive"/>{deleting?'删除中…':'删除题目'}</Button><Button variant="outline" disabled={index + 1 >= (questions.data?.length || 0)} onClick={() => { setIndex(index + 1); setAnswer(null); setResult(null) }}>下一题</Button></div>
-        </CardContent></Card>}
+    const [params, setParams] = useSearchParams()
+    const kp = params.get("knowledge") || ""
+    const target = params.get("question")
+    const points = useQuery({ queryKey: ["published-knowledge"], queryFn: () => learningRequest<{ id: string; name: string }[]>("/knowledge?status=published") })
+    const questions = useQuery({ queryKey: ["practice", kp], queryFn: () => learningApi.practice(kp), enabled: Boolean(kp) })
+    const lessons = useQuery({ queryKey: ["lessons"], queryFn: learningApi.lessons, enabled: Boolean(kp) })
+    const items = questions.data || []
+    const index = target ? items.findIndex(item => item.id === target) : 0
+    const question = items[index]
+    const lesson = lessons.data?.find(item => item.knowledge_point_id === kp)
+    return <div className="mx-auto max-w-2xl space-y-5">
+        <h1 className="text-2xl font-bold">练习</h1>
+        <select aria-label="练习知识点" className="h-10 w-full rounded-md border bg-background px-3" value={kp} onChange={event => setParams(event.target.value ? { knowledge: event.target.value } : {})}>
+            <option value="">选择知识点</option>{points.data?.map(point => <option key={point.id} value={point.id}>{point.name}</option>)}
+        </select>
+        {points.isError && <p role="alert">{points.error.message}</p>}
+        {kp && questions.isPending && <p role="status">正在加载练习…</p>}
+        {questions.isError && <p role="alert">{questions.error.message}</p>}
+        {kp && questions.isSuccess && !question && <p className="text-sm text-muted-foreground">{target ? "这道题已移出练习。" : "当前知识点暂无已发布练习。"}</p>}
+        {question && <>
+            <p className="text-sm text-muted-foreground">第 {index + 1} 题，共 {items.length} 题</p>
+            <Exercise key={question.id} question={question} nextId={items[index + 1]?.id} similarId={items[index + 1]?.id || items.find(item => item.id !== question.id)?.id} onNext={id => setParams({ knowledge: kp, question: id })} />
+        </>}
+        {lesson && <Button asChild variant="outline"><Link to={`/lessons/${lesson.id}`}>回看知识点讲解</Link></Button>}
     </div>
 }

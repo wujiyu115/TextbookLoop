@@ -93,6 +93,8 @@ FastAPI
   SQLite + 文件/对象目录 + 后台任务队列
 ```
 
+课件生成由 FastAPI 调用 `pi-agent/generate.mjs` 中的 Pi Agent SDK，显式加载改编后的 `teaching-animation` 技能及帧示例。Pi 会话只保存在内存中，不加载工作区配置或工具。模型输出经 Python 校验后保存为课件场景 JSON，由在线预览和离线 HTML 渲染器解释；模型不提供 HTML、SVG 或脚本。旧的线段图场景继续由原渲染器处理。
+
 ### 存储选择
 
 MVP 使用 SQLite（WAL 模式）而不是继续扩展 JSON：

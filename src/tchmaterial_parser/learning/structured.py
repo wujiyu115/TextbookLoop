@@ -20,12 +20,12 @@ def parse_object(raw: str) -> dict:
     return value
 
 
-def request_object(system: str, user: str, label: str, validate: Callable | None = None):
+def request_object(system: str, user: str, label: str, validate: Callable | None = None, *, chat: Callable | None = None):
     error = ""
     for attempt in range(3):
         correction = (f"\n上次输出未通过校验：{error}。请重新根据原资料生成完整JSON。所有属性名使用双引号，"
                       "禁止尾逗号、注释、单引号和JSON之外的说明。" if attempt else "")
-        raw = ai.chat(system + correction, user, json_mode=True)
+        raw = (chat or ai.chat)(system + correction, user, json_mode=True)
         try:
             value = parse_object(raw)
             return validate(value) if validate else value

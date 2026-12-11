@@ -96,12 +96,26 @@ Access Token 通常有时效；出现 401、403 或持续的私有资源 400 错
 - 不要把端口直接暴露到公网；
 - 公网访问请使用带身份验证的反向代理，如 Authelia、Cloudflare Access 或 Nginx Basic Auth。
 
+## 🎬 教学动画图解
+
+制作内容时，点击「进入制作后台」。在「模型配置」设置模型，在「知识点审核」发布教材知识点，再到「课件与练习制作」生成草稿。可编辑学习目标和场景标题，预览动画与随堂检查，然后点击「发布课件和大纲」。题目在同一页逐题审核发布。已有课件草稿也可以直接预览和发布。
+
+学习者从「今日学习」进入「课件与大纲」，可阅读已发布内容、播放图解并进入对应知识点的练习。「错题与复习」支持回看讲解和重做；订正后，在到期复习中独立答对即可巩固。大纲可下载为 Markdown，离线 HTML 可播放动画并展开随堂答案，ZIP 资源包包含这两份文件和课件 JSON。制作后台和学习区共用同一个家庭自托管实例，当前入口切换无需登录。
+
+学习区的「AI 对话」支持独立会话和历史问答。输入主题后可直接提问，或点击「生成课件」制作带动画图解的自定义课件。生成结果可从对话或历史问答打开，也可导出大纲和离线课件。会话和课件随学习数据库保存在 `/data`。
+
+「模型配置 → 课件 Skill 目录」可填写服务端的自定义技能目录。Docker 环境可将技能放在数据挂载内，例如 `/data/skills/teaching-animation/SKILL.md`，并填入 `/data/skills`。也可直接填写含 `SKILL.md` 的目录，支持可选的 `references/examples.json`。留空使用镜像内置的教学 Skill。
+
+课件生成通过 Pi Agent SDK 加载 [`teaching-animation`](pi-agent/skills/teaching-animation/SKILL.md) 技能，参考随包的路程和两位数乘法示例。SDK 不开放工具，只返回图形和步骤数据。课件复用统一模型配置，不需要另行登录 Pi；模型接口须支持流式输出（OpenAI 兼容 Chat Completions 或 Gemini `streamGenerateContent`）。知识分析与题目生成仍使用原有接口。
+
 ## 🛠️ 开发与验证
 
 日常运行只支持 Docker。开发者可分别启动 FastAPI 与 Vite：
 
 ```bash
 python -m pip install -e . pytest flake8
+# 图解生成需要 Node.js >= 22.19；Docker 镜像已内置依赖。
+npm --prefix pi-agent ci
 python -m tchmaterial_parser.web --reload
 
 cd frontend

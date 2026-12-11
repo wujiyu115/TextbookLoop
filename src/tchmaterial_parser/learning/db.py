@@ -13,7 +13,7 @@ from typing import Iterator
 
 from ..web.paths import data_dir, ensure_dirs, records_file, settings_file
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 3
 _lock = threading.RLock()
 
 
@@ -92,6 +92,10 @@ CREATE TABLE IF NOT EXISTS learning_artifacts (
  scenes_json TEXT NOT NULL, source_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1,
  created_at REAL NOT NULL, updated_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS artifact_outlines (
+ artifact_id TEXT PRIMARY KEY REFERENCES learning_artifacts(id) ON DELETE CASCADE,
+ goals_json TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS questions (
  id TEXT PRIMARY KEY, knowledge_point_id TEXT NOT NULL REFERENCES knowledge_points(id) ON DELETE CASCADE,
  question_type TEXT NOT NULL, difficulty TEXT NOT NULL, prompt TEXT NOT NULL, options_json TEXT NOT NULL,
@@ -139,6 +143,16 @@ CREATE TABLE IF NOT EXISTS generation_events (
  id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL REFERENCES generation_jobs(id) ON DELETE CASCADE,
  event_type TEXT NOT NULL, payload_json TEXT NOT NULL, created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS assistant_sessions (
+ id TEXT PRIMARY KEY, title TEXT NOT NULL, created_at REAL NOT NULL, updated_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS assistant_turns (
+ id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES assistant_sessions(id) ON DELETE CASCADE,
+ prompt TEXT NOT NULL, make_lesson INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending',
+ answer TEXT, lesson_title TEXT, lesson_json TEXT, error TEXT, created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_assistant_turns_session ON assistant_turns(session_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_assistant_pending ON assistant_turns(session_id) WHERE status='pending';
 CREATE INDEX IF NOT EXISTS idx_chapters_textbook ON chapters(textbook_id,order_index);
 CREATE INDEX IF NOT EXISTS idx_blocks_textbook_page ON content_blocks(textbook_id,page_number);
 CREATE INDEX IF NOT EXISTS idx_kp_textbook ON knowledge_points(textbook_id,status);
@@ -155,6 +169,11 @@ def initialize() -> None:
         try:
             connection.executescript(SCHEMA)
             connection.execute("BEGIN IMMEDIATE")
+            # Capture learning goals once for courseware created before outlines were stored.
+            connection.execute("""INSERT OR IGNORE INTO artifact_outlines(artifact_id,goals_json)
+                SELECT a.id,k.mastery_criteria_json FROM learning_artifacts a
+                JOIN knowledge_points k ON k.id=a.knowledge_point_id
+                WHERE NOT EXISTS (SELECT 1 FROM artifact_outlines o WHERE o.artifact_id=a.id)""")
             connection.execute("INSERT OR REPLACE INTO schema_meta(key,value) VALUES('version',?)", (str(_SCHEMA_VERSION),))
             now = time.time()
             if not connection.execute("SELECT 1 FROM learner_profiles LIMIT 1").fetchone():

@@ -1,0 +1,31 @@
+[
+  {
+    "主题": "时间·速度·路程：每秒走 40 米，走 3 秒",
+    "构图": "把时间轴上的每秒映射到同样长的一段路，每增加一段就在末端标累计路程。",
+    "帧示例": {
+      "caption": "再走 1 秒：40 + 40 = 80 米",
+      "shapes": [
+        {"type":"rect","x":44,"y":106,"width":156,"height":46,"color":"blue"},
+        {"type":"rect","x":202,"y":106,"width":156,"height":46,"color":"amber"},
+        {"type":"text","x":48,"y":91,"text":"第 1 秒：40 米","color":"ink"},
+        {"type":"text","x":206,"y":91,"text":"第 2 秒：40 米","color":"ink"},
+        {"type":"text","x":44,"y":190,"text":"合计：80 米","color":"ink"}
+      ]
+    }
+  },
+  {
+    "主题": "两位数乘法：把 23 × 14 分成四个小长方形",
+    "构图": "按 20+3 和 10+4 分割同一个长方形，突出当前区域，小格放不下的算式写在图旁或状态栏。",
+    "帧示例": {
+      "caption": "先算最大的长方形：20 × 10 = 200",
+      "shapes": [
+        {"type":"rect","x":56,"y":52,"width":240,"height":120,"color":"amber"},
+        {"type":"rect","x":297,"y":52,"width":36,"height":120,"color":"muted"},
+        {"type":"rect","x":56,"y":173,"width":240,"height":48,"color":"muted"},
+        {"type":"rect","x":297,"y":173,"width":36,"height":48,"color":"muted"},
+        {"type":"text","x":56,"y":38,"text":"20 + 3","color":"ink"},
+        {"type":"text","x":142,"y":124,"text":"20 × 10","color":"ink"}
+      ]
+    }
+  }
+]

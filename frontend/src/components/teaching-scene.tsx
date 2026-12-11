@@ -1,3 +1,5 @@
+import { TeachingAnimation } from "@/components/teaching-animation"
+
 export function TeachingScene({ scene }: { scene: any }) {
     const segments = scene.diagram?.segments || []
     const total = segments.reduce((sum: number, item: any) => sum + item.value, 0)
@@ -5,6 +7,7 @@ export function TeachingScene({ scene }: { scene: any }) {
     return <section className="space-y-4 rounded-lg border bg-card p-5">
         <h3 className="text-lg font-semibold">{scene.title}</h3>
         <p className="whitespace-pre-line text-base leading-7">{scene.body}</p>
+        {scene.diagram?.kind === "animation" && <TeachingAnimation frames={scene.diagram.frames} title={scene.title} />}
         {scene.diagram?.kind === "segments" && <figure className="rounded-lg bg-sky-50 p-4 dark:bg-sky-950/40">
             <svg viewBox="0 0 700 170" role="img" aria-label={scene.diagram.caption || scene.title} className="w-full">
                 {segments.map((segment: any, index: number) => {
